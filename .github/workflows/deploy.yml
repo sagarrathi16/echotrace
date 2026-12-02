@@ -1,0 +1,90 @@
+name: Verify and deploy to Cloudflare Pages
+
+# Every push to main is verified and, only if everything passes, deployed to the existing "echotrace" Pages project
+# (https://echotrace-7yf.pages.dev). Pull requests are verified but never deployed and never see the Cloudflare secrets.
+# One-time setup: repo Settings > Secrets and variables > Actions > CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
+# (token permission: Account > Cloudflare Pages > Edit).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once; a newer push replaces a queued older one.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://echotrace-7yf.pages.dev
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # `prepare` also builds packages/core and packages/mcp.
+      - run: npm ci
+
+      - name: Unit and property tests
+        run: npm test
+
+      - name: Kiro gate (offline fallback)
+        run: npm run verify:kiro -- --offline-fallback
+
+      - name: Production build
+        run: npm run build
+
+      # The built site travels to the deploy job, so exactly what was verified is what ships.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      - name: Check the build includes the CSP headers file
+        run: test -f apps/web/dist/_headers && test -f apps/web/dist/index.html
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages deploy apps/web/dist --project-name echotrace --branch main --commit-hash "${{ github.sha }}" --commit-message "Deploy ${{ github.sha }}"
+
+      # Checks the live site: headers, FCP, Workers, Pyodide through the CSP, axe. Needs the dev dependencies and Chromium.
+      - run: npm ci --ignore-scripts
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Smoke test the live site
+        run: npm run smoke:live -- "$SITE_URL"
