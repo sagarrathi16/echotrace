@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "echotrace",
+  "version": "1.0.0",
+  "description": "Anomaly-first Acoustic Code Sonar, V8 .cpuprofile/stack-log parser, Before/After audio diff, WAI-ARIA treegrid auditor, and Kiro bugfix.md generator powered by @echotrace/core.",
+  "author": {
+    "name": "EchoTrace"
+  },
+  "keywords": [
+    "trace",
+    "profiler",
+    "sonification",
+    "webaudio",
+    "sonar",
+    "cpuprofile",
+    "treegrid",
+    "aria",
+    "bugfix",
+    "accessibility",
+    "n+1"
+  ]
+}

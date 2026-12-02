@@ -1,0 +1,49 @@
+{
+  "name": "echotrace",
+  "version": "1.0.0",
+  "displayName": "EchoTrace: Acoustic Code Sonar",
+  "author": "Sagar",
+  "description": "Multi-agent execution & .cpuprofile profiler, anomaly-first mono-safe WebAudio sonar & A/B diff composer, WAI-ARIA treegrid / Eyes-Free accessibility verifier, and Kiro bugfix.md emitter built on @echotrace/core.",
+  "license": "MIT",
+  "tags": [
+    "accessibility",
+    "profiler",
+    "sonar",
+    "cpuprofile",
+    "webaudio",
+    "treegrid",
+    "mcp",
+    "kiroween"
+  ],
+  "highlights": [
+    "Isolated JS/TS AST (<100 ms) and Pyodide sys.settrace Workers with maxSteps=5000 / timeoutMs=2500 termination",
+    "Zero-eval V8 .cpuprofile, Chrome Trace JSON (<= 5 MiB), and Node/Python/Vitest/Pytest stack-log importers",
+    "Anomaly-first mono-safe WebAudio synth (gain <= 0.12 healthy baseline) + Compare Run A vs. Run B A/B audio diff",
+    "Live AnalyserNode Radial Echolocation Sonar, beat-synced line/treegrid cursor, and Eyes-Free Challenge Mode (B)",
+    "Closed-loop Kiro bugfix.md generator and 5-tool trace-sonifier stdio MCP server"
+  ],
+  "mcpServers": {
+    "trace-sonifier": {
+      "command": "node",
+      "args": ["packages/mcp/dist/index.js"],
+      "disabled": false,
+      "autoApprove": [
+        "inspect_trace",
+        "sonify_hotspots",
+        "check_aria_invariants",
+        "compare_traces",
+        "export_bugfix_spec"
+      ]
+    }
+  },
+  "skills": [
+    ".kiro/skills/echotrace-profiler",
+    ".kiro/skills/echotrace-sonar",
+    ".kiro/skills/echotrace-a11y"
+  ],
+  "agents": [
+    "agents/trace-profiler.json",
+    "agents/audio-composer.json",
+    "agents/aria-navigator.json"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "echotrace-session-start",
+      "description": "Injects EchoTrace @echotrace/core invariants, skill paths, and Dec 4 deadline status on session start (0 AI credits).",
+      "enabled": true,
+      "trigger": "SessionStart",
+      "timeout": 15,
+      "action": {
+        "type": "command",
+        "command": "node scripts/verify-kiro.mjs --session-start"
+      }
+    },
+    {
+      "name": "echotrace-post-save-gate",
+      "description": "Runs fast @echotrace/core AST, sonification, and ARIA invariant checks when a Kiro agent saves TS/TSX/Python files.",
+      "enabled": true,
+      "trigger": "PostFileSave",
+      "matcher": "^(apps|packages)/.*\\.(ts|tsx|py)$",
+      "timeout": 60,
+      "action": {
+        "type": "command",
+        "command": "node scripts/verify-kiro.mjs --changed"
+      }
+    },
+    {
+      "name": "echotrace-pre-task-gate",
+      "description": "Blocks spec task execution (exit 2) if Kiro schemas, circuit-breaker limits, monotonic pitch, or ARIA treegrid invariants are broken.",
+      "enabled": true,
+      "trigger": "PreTaskExec",
+      "timeout": 60,
+      "action": {
+        "type": "command",
+        "command": "node scripts/verify-kiro.mjs --pre-task"
+      }
+    },
+    {
+      "name": "echotrace-stop-gate",
+      "description": "Exits 0 with JSON block decision on STDOUT if invariant or schema verification fails at turn end.",
+      "enabled": true,
+      "trigger": "Stop",
+      "timeout": 60,
+      "action": {
+        "type": "command",
+        "command": "node scripts/verify-kiro.mjs --stop-gate"
+      }
+    }
+  ]
+}

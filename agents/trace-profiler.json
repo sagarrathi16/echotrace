@@ -1,0 +1,40 @@
+{
+  "name": "trace-profiler",
+  "description": "Profiles JS/TS AST and Python sys.settrace execution, parses V8 .cpuprofile/stack logs, verifies maxSteps/timeoutMs circuit breakers, and emits Kiro bugfix.md specs via trace-sonifier MCP.",
+  "prompt": "You are the EchoTrace Profiler specialist. Load .kiro/skills/echotrace-profiler/SKILL.md and use trace-sonifier.inspect_trace, trace-sonifier.compare_traces, and trace-sonifier.export_bugfix_spec on target code, .cpuprofile traces, and packages/core modules. Enforce maxSteps=5000, timeoutMs=2500, maxSourceBytes=131072, maxProfileBytes=5242880, maxTreeNodes=5000, zero main-thread eval(), and zero outbound Worker network access.",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "@trace-sonifier/inspect_trace",
+    "@trace-sonifier/compare_traces",
+    "@trace-sonifier/export_bugfix_spec"
+  ],
+  "includeMcpJson": true,
+  "includePowers": true,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": ["**/*"],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": ["packages/**", "apps/web/**", "docs/**", ".kiro/specs/**", ".kiro/steering/**"],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": ["npm *", "node *", "npx vitest*", "npx tsc*", "git status*", "git diff*"],
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Trace Profiler ready. Enforcing AST/Pyodide isolation, maxSteps=5000 / timeoutMs=2500 breakers, and .cpuprofile importers."
+}

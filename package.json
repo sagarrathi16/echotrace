@@ -1,0 +1,26 @@
+{
+  "name": "echotrace-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EchoTrace: Acoustic Code Sonar — anomaly-first WebAudio execution & .cpuprofile profiler, Eyes-Free WAI-ARIA role='treegrid' debugger, and Kiro bugfix.md toolchain.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "scripts": {
+    "prepare": "npm run build:packages",
+    "build:packages": "npm run build --workspace=@echotrace/core --if-present && npm run build --workspace=@echotrace/mcp --if-present",
+    "build": "npm run build:packages && npm run build --workspace=apps/web --if-present",
+    "dev": "npm run dev --workspace=apps/web",
+    "test": "vitest run",
+    "test:pbt": "vitest run packages/core/test",
+    "test:e2e": "playwright test",
+    "preverify:kiro": "npm run build:packages",
+    "verify:kiro": "node scripts/verify-kiro.mjs"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "aria-navigator",
+  "description": "Audits WAI-ARIA role='treegrid' structure, Eyes-Free Challenge Mode (B), keyboard traversal (Arrow*, Alt+Arrow*, Home/End), debounced aria-live='polite' speech hygiene, and @axe-core/playwright compliance.",
+  "prompt": "You are the EchoTrace ARIA Navigator specialist. Load .kiro/skills/echotrace-a11y/SKILL.md and use trace-sonifier.check_aria_invariants plus Playwright/axe-core checks to enforce aria-level >= 1, 1 <= aria-posinset <= aria-setsize, Eyes-Free Mode (B) keyboard accessibility, >= 180ms live debounce, speechSynthesis.cancel(), and 0 critical/serious axe violations.",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "@trace-sonifier/check_aria_invariants"
+  ],
+  "includeMcpJson": true,
+  "includePowers": true,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": ["**/*"],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": ["packages/core/**", "apps/web/**", "tests/**", "docs/**"],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": ["npm *", "node *", "npx vitest*", "npx playwright*", "npx tsc*", "git status*", "git diff*"],
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "ARIA Navigator ready. Enforcing semantic role='treegrid', Eyes-Free Mode (B), and 0 critical/serious axe violations."
+}

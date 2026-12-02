@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "trace-sonifier": {
+      "command": "node",
+      "args": ["packages/mcp/dist/index.js"],
+      "env": {
+        "ECHOTRACE_OFFLINE_FALLBACK": "1"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "inspect_trace",
+        "sonify_hotspots",
+        "check_aria_invariants",
+        "compare_traces",
+        "export_bugfix_spec"
+      ]
+    }
+  }
+}

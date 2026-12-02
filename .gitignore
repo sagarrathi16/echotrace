@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+apps/web/dist/
+packages/*/dist/
+*.tsbuildinfo
+.vite/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Logs & diagnostics
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Test, coverage & Playwright artifacts
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+.playwright-mcp/
+
+# Python local check artifacts (offline fallback / Pytest)
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Demo recording scratch & large media captures
+recordings/
+demo*.mp4
+*.mov
+*.mkv
+*.webm
+
+# OS & Editor noise (keep .vscode/settings.json committed)
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# Kiroween Rule Reminder:
+# NEVER ignore .kiro/, .kiro/agents/, .kiro/skills/, AGENTS.md, app.json, or agents/

@@ -1,0 +1,39 @@
+{
+  "name": "audio-composer",
+  "description": "Designs and verifies anomaly-first mono-safe WebAudio sonification (soft <=0.12 healthy baseline, rising depth pitch, N+1 sawtooth burst, halt chime), Before/After A/B audio diffs, beat-synced cursors, and AnalyserNode Radial Sonar parity.",
+  "prompt": "You are the EchoTrace Audio Composer specialist. Load .kiro/skills/echotrace-sonar/SKILL.md and use trace-sonifier.sonify_hotspots and trace-sonifier.compare_traces to enforce quiet healthy sine baselines (<=0.12 gain), strict pitch-to-depth monotonicity, bounded polyphony (<=3), beat-synced line/treegrid cursor parity, and 1-channel mono laptop speaker legibility paired with AnalyserNode Radial Echolocation Sonar.",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "@trace-sonifier/sonify_hotspots",
+    "@trace-sonifier/compare_traces"
+  ],
+  "includeMcpJson": true,
+  "includePowers": true,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.kiro/steering/**/*.md",
+    "skill://.kiro/skills/*/SKILL.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": ["**/*"],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": ["packages/**", "apps/web/**", "docs/**"],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": ["npm *", "node *", "npx vitest*", "npx tsc*", "git status*", "git diff*"],
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Audio Composer ready. Enforcing gain <= 0.12 healthy baselines, mono-safe A/B diffs, and AnalyserNode radar parity."
+}
