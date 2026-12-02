@@ -34,7 +34,7 @@ When a program slows down, repeats wasted work, or gets stuck in an infinite loo
 
 ## Try the 3 Built-In "Acoustic Bug Hunts"
 
-Open the site and press **Hear a bug, then its fix**, or press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** on the story page, or drop or paste one anywhere on it, and the workspace opens with that file analysed. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
+Open the site and press **Hear a bug, then its fix**, or scroll to **Try it** and press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** in Try it, or drop or paste one anywhere on the story page, and the workspace opens with that file analysed. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
 
 1. **Hunt 1 — The Slow Shopping Cart (`Run A vs. Run B`):** Compare a slow nested cart lookup against a fast indexed fix. *(Instant JS/TS browser runner, `< 100 ms`)*
 2. **Hunt 2 — The Runaway Spiral (Infinite Loop Safety):** Run Python code that repeats forever—watch EchoTrace catch it at 5,000 steps (`<= 2.5 s`) and shut it down cleanly without freezing your browser.

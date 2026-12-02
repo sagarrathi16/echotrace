@@ -768,7 +768,7 @@ export default function App() {
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <SiteNav onOpenPalette={onOpenPalette} py={py} hidePill={workspaceOpen} />
+      <SiteNav onOpenPalette={onOpenPalette} />
 
       <main id="main">
         <Hero
@@ -779,8 +779,6 @@ export default function App() {
           busy={busy}
           onHear={onHear}
           onLearn={onLearn}
-          onOpenWorkspace={openWorkspace}
-          onFile={importFile}
         />
         <What busy={busy} onListen={onListen} />
         <Who />

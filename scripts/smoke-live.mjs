@@ -48,9 +48,20 @@ try {
 
   await page.goto(`${base}/?e2e=1`);
   await page.getByRole('heading', { level: 1, name: 'EchoTrace: Acoustic Code Sonar' }).waitFor();
-  // Read the engine state right after load: the five cold loads below take long enough for Python to finish warming.
+  // The story page has no engine status; it lives in the workspace toolbar.
   const pill = page.getByTestId('pyodide-pill');
-  check('Pyodide pill starts Warming', (await pill.getAttribute('data-state')) === 'warming');
+  check('no Python status in the navbar or on the story page', (await pill.count()) === 0);
+  {
+    // Judge "starts Warming" in a fresh context, straight after opening the workspace; the long-lived page below has warmed by now.
+    const c = await browser.newContext();
+    const p = await c.newPage();
+    await p.goto(`${base}/`);
+    await p.locator('#open-workspace').click();
+    await p.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor();
+    const first = await p.getByTestId('pyodide-pill').getAttribute('data-state');
+    check('Pyodide pill in the workspace starts Warming', first === 'warming', first ?? '');
+    await c.close();
+  }
   // First paint waits for the script and stylesheet to download, so one sample mostly measures the network.
   // Judge the median of five fresh (cold) loads and report the worst one.
   const fcps = [];
@@ -78,7 +89,7 @@ try {
   check('FCP median of 5 cold loads < 2000 ms', fcps[2] < 2000, `median ${fcps[2].toFixed(0)} ms, best ${fcps[0].toFixed(0)} ms, worst ${fcps[4].toFixed(0)} ms`);
   // ---- JS/TS AST Worker under the Worker CSP ---------------------------------------------------------------
   // The demo lives in the full-window workspace; open it from the story page the way a visitor does.
-  await page.locator('#open-workspace-hero').click();
+  await page.locator('#open-workspace').click();
   await page.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor();
   check('the workspace opens full window with #workspace in the URL', new URL(page.url()).hash === '#workspace' && (await page.getByRole('dialog', { name: 'EchoTrace workspace' }).boundingBox())?.width === page.viewportSize().width);
   await page.locator('#run-button').click();
@@ -161,7 +172,7 @@ throw new Error(out.join(','));
   };
   const badStory = await axeNow();
   check('axe: 0 critical/serious violations on the live story page', badStory.length === 0, badStory.join(','));
-  await page.locator('#open-workspace-hero').click();
+  await page.locator('#open-workspace').click();
   await page.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor();
   check('the climb is waiting in the workspace', (await page.locator('#preset-select').inputValue()) === 'deep-calls');
   const badWorkspace = await axeNow();

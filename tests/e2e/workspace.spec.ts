@@ -18,7 +18,7 @@ test.describe('Opening and closing', () => {
   test('opens as a full-window dialog that hides the story page from assistive technology', async ({ page }) => {
     await noCdn(page);
     await openLanding(page);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     const ws = workspace(page);
     await expect(ws).toBeVisible();
     expect(new URL(page.url()).hash).toBe('#workspace');
@@ -54,7 +54,7 @@ test.describe('Opening and closing', () => {
   test('the browser Back button closes it and Forward opens it again', async ({ page }) => {
     await noCdn(page);
     await openLanding(page);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     await page.goBack();
     await expect(workspace(page)).toBeHidden();
@@ -77,7 +77,7 @@ test.describe('Opening and closing', () => {
   test('keyboard focus stays inside the workspace while tabbing', async ({ page }) => {
     await noCdn(page);
     await openLanding(page);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     for (let i = 0; i < 45; i++) {
       await page.keyboard.press('Tab');
@@ -89,37 +89,35 @@ test.describe('Opening and closing', () => {
     }
   });
 
-  test('exactly one Python status pill exists at every moment: in the nav, then in the workspace toolbar', async ({ page }) => {
+  test('the Python engine status lives only in the workspace toolbar, never in the navbar', async ({ page }) => {
     await openLanding(page);
-    await expect(page.getByTestId('pyodide-pill')).toHaveCount(1);
-    await expect(page.locator('.nav-pill [data-testid="pyodide-pill"]')).toBeVisible();
-    await page.locator('#open-workspace-hero').click();
+    await expect(page.getByTestId('pyodide-pill')).toHaveCount(0);
+    await expect(page.getByRole('banner').getByTestId('pyodide-pill')).toHaveCount(0);
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     await expect(page.getByTestId('pyodide-pill')).toHaveCount(1);
     await expect(workspace(page).getByTestId('pyodide-pill')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('pyodide-pill')).toHaveCount(1);
-    await expect(page.locator('.nav-pill [data-testid="pyodide-pill"]')).toBeVisible();
+    await expect(workspace(page)).toBeHidden();
+    await expect(page.getByTestId('pyodide-pill')).toHaveCount(0);
   });
 });
 
 test.describe('Files and stories from the story page', () => {
-  test('"Upload a file" in the hero and in the Try-it section opens the workspace with the profile imported', async ({ page }) => {
+  test('"Upload a file" in the Try-it section opens the workspace with the profile imported', async ({ page }) => {
     await noCdn(page);
-    for (const testId of ['hero-file-input', 'launch-file-input']) {
-      await openLanding(page);
-      await page.getByTestId(testId).setInputFiles({ name: 'slow-checkout.cpuprofile', mimeType: 'application/json', buffer: Buffer.from(cpuProfileText(60, 4000)) });
-      await expect(workspace(page)).toBeVisible();
-      await expect(page.getByTestId('import-status')).toContainText('Imported slow-checkout.cpuprofile');
-      expect((await summary(page)).hotspots).toBeGreaterThan(0);
-      await expect(page.getByTestId('trace-treegrid').getByRole('row').filter({ hasText: 'findProduct' }).first()).toBeVisible();
-    }
+    await openLanding(page);
+    await page.getByTestId('launch-file-input').setInputFiles({ name: 'slow-checkout.cpuprofile', mimeType: 'application/json', buffer: Buffer.from(cpuProfileText(60, 4000)) });
+    await expect(workspace(page)).toBeVisible();
+    await expect(page.getByTestId('import-status')).toContainText('Imported slow-checkout.cpuprofile');
+    expect((await summary(page)).hotspots).toBeGreaterThan(0);
+    await expect(page.getByTestId('trace-treegrid').getByRole('row').filter({ hasText: 'findProduct' }).first()).toBeVisible();
   });
 
   test('a file over 5 MiB opens the workspace with an accessible alert, and nothing is read', async ({ page }) => {
     await noCdn(page);
     await openLanding(page);
-    await page.getByTestId('hero-file-input').setInputFiles({ name: 'huge.cpuprofile', mimeType: 'application/json', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 32) });
+    await page.getByTestId('launch-file-input').setInputFiles({ name: 'huge.cpuprofile', mimeType: 'application/json', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 32) });
     await expect(workspace(page)).toBeVisible();
     const alert = page.getByRole('alert').filter({ hasText: 'Import failed' });
     await expect(alert).toBeVisible();
@@ -171,7 +169,7 @@ test.describe('Files and stories from the story page', () => {
     await page.getByRole('button', { name: 'Close workspace' }).click();
     await expect(workspace(page)).toBeHidden();
 
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1A);
     expect((await summary(page)).text).toBe(before.text);
@@ -185,7 +183,7 @@ test.describe('Keyboard shortcuts belong to the workspace', () => {
     await openLanding(page);
     await page.locator('h1').click();
     for (const key of ['b', 's', 'm']) await page.keyboard.press(key);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     for (const id of ['#eyes-free-toggle', '#speech-toggle', '#mute-toggle']) await expect(page.locator(id)).toHaveAttribute('aria-pressed', 'false');
 

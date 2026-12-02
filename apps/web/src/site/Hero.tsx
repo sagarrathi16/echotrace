@@ -1,6 +1,5 @@
-import { ArrowDown, Ear, Keyboard, PanelsTopLeft, ShieldCheck, Volume2 } from 'lucide-react';
+import { ArrowDown, Ear, Keyboard, ShieldCheck, Volume2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
-import { UploadButton } from './UploadButton';
 import { Magnetic } from './ui';
 
 interface Props {
@@ -13,8 +12,6 @@ interface Props {
   busy: boolean;
   onHear: () => void;
   onLearn: () => void;
-  onOpenWorkspace: () => void;
-  onFile: (file: File) => void;
 }
 
 const SIZE = 640;
@@ -34,7 +31,7 @@ const BLIPS = [
  * and the canvas beside it is a sonar that pings while idle and follows the analyser while something plays.
  * One animation loop drives both; it stops when the hero is off screen, and reduced motion draws one still frame.
  */
-function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, onLearn, onOpenWorkspace, onFile }: Props) {
+function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, onLearn }: Props) {
   const rootRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const live = useRef({ playing, activeRun, getAnalyser });
@@ -262,11 +259,6 @@ function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, on
                 Hear a bug, then its fix
               </button>
             </Magnetic>
-            <button type="button" id="open-workspace-hero" className="btn btn-big" onClick={onOpenWorkspace}>
-              <PanelsTopLeft size={20} aria-hidden="true" />
-              Open the workspace
-            </button>
-            <UploadButton testId="hero-file-input" className="btn btn-big" onFile={onFile} />
             <button type="button" className="btn btn-quiet btn-big" onClick={onLearn}>
               <ArrowDown size={20} aria-hidden="true" />
               See how it works

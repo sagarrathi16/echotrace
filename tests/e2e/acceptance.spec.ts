@@ -94,11 +94,12 @@ test.describe('AC-001 cold load and async warm-up', () => {
     note('fcp-ms', fcp.toFixed(1));
     expect(fcp).toBeLessThan(2000);
 
-    // Pyodide is still warming in the background; the JS/TS trace must not wait for it.
-    await expect(page.getByTestId('pyodide-pill')).toHaveAttribute('data-state', 'warming');
-    await page.locator('#open-workspace-hero').click();
+    // The story page shows no engine status; it lives in the workspace toolbar.
+    await expect(page.getByTestId('pyodide-pill')).toHaveCount(0);
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
-    await expect(page.getByTestId('pyodide-pill')).toHaveCount(1); // one status pill: it moves into the workspace toolbar
+    // Pyodide is still warming in the background; the JS/TS trace must not wait for it.
+    await expect(workspace(page).getByTestId('pyodide-pill')).toHaveAttribute('data-state', 'warming');
     await expect(page.locator('#run-button')).toBeEnabled();
     await runTrace(page);
     const workerMs = Number(await page.getByTestId('run-status').getAttribute('data-worker-ms'));

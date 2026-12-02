@@ -37,6 +37,13 @@ test.describe('Landing page structure', () => {
     await expect(hero).toContainText('Hear what your code is doing.');
     await expect(hero).toContainText('turns that trail into sound and a live radar');
     await expect(hero.getByRole('button', { name: 'Hear a bug, then its fix' })).toBeVisible();
+    // the way into the workspace and the upload live in the Try-it section, not in the hero
+    await expect(hero.getByRole('button', { name: 'Open the workspace' })).toHaveCount(0);
+    await expect(hero.getByRole('button', { name: 'Upload a file' })).toHaveCount(0);
+    await expect(page.locator('#try').getByRole('button', { name: 'Open the workspace' })).toBeVisible();
+    await expect(page.locator('#try').getByRole('button', { name: 'Upload a file' })).toBeVisible();
+    // and the navbar carries no engine status
+    await expect(page.getByRole('banner').getByTestId('pyodide-pill')).toHaveCount(0);
   });
 
   test('nav links scroll to their section and move keyboard focus there', async ({ page }) => {
@@ -67,7 +74,7 @@ test.describe('Command palette (Ctrl+K)', () => {
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
     // the choice is app state, so it is waiting in the workspace
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(workspace(page)).toBeVisible();
     await expect(page.locator('#mute-toggle')).toHaveAttribute('aria-pressed', 'true');
   });
@@ -151,7 +158,7 @@ test.describe('Hero and sound tiles run the real engine', () => {
     expect(await page.evaluate(() => window.__echotrace!.cursorLog.length)).toBe(cues.length);
 
     // the same run is waiting in the workspace
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.deepCalls);
     await expect(page.getByTestId('summary')).toBeVisible();
   });
@@ -173,7 +180,7 @@ test.describe('Hero and sound tiles run the real engine', () => {
     await page.getByRole('button', { name: 'Hear the slowdown' }).click();
     const slow = await played();
     expect(slow.hot).toBeGreaterThan(0);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1A);
     expect((await summary(page)).hotspots).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Close workspace' }).click();
@@ -188,7 +195,7 @@ test.describe('Hero and sound tiles run the real engine', () => {
     await page.getByRole('button', { name: 'Hear it stop' }).click();
     const stop = await played();
     expect(stop.halt).toBe(true);
-    await page.locator('#open-workspace-hero').click();
+    await page.locator('#open-workspace').click();
     await expect(page.getByTestId('limit-banner')).toBeVisible();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.stressLoop);
   });

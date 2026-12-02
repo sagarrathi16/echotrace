@@ -62,7 +62,7 @@ sources:
 
 ## Page order
 
-1. **Hero (night).** What it is in one line, a plain explanation, one button that plays a real bug and its fix.
+1. **Hero (night).** What it is in one line, a plain explanation, one button that plays a real bug and its fix, and a quiet link down the page. No workspace or upload buttons here; those live in Try it.
 2. **What it does (fog).** The mechanic analogy and four sounds: healthy hum, wasted-work buzz, climbing pitch, stop chime.
 3. **Who it is for (night).** Blind and low-vision developers, anyone who wants to spot slow code, teams that use Kiro.
 4. **How it works (fog).** Three real steps, with the left column pinned while the pictures scroll.
@@ -84,7 +84,7 @@ sources:
 | Number ticker | Counts up once in view; the final value is what a screen reader gets. |
 | Workspace | The whole demo is one full-window Radix dialog (`#workspace` in the URL, so Back and Forward work and a link opens it directly). Two columns on wide screens (controls and editor on the left; radar, flame view, results and transcript on the right), one column below 980 px. Focus is trapped inside and the story page is hidden from assistive technology; Escape or Back closes it and focus returns to the button that opened it. Work (trace, bug hunt, toggles, audio engine, Python engine) lives in the page, not the dialog, so it survives closing and reopening. While it is open the story page is `visibility: hidden` and the hero's canvas loop stops: a hero still drawing behind it pushed the audio-synced cursor to 37-51 ms against a 32 ms limit. |
 | Launch panel | The Try-it section: guide steps, **Open the workspace**, **Upload a file** (the visible button opens a visually hidden native file input) and three story cards. A paste or a dropped file anywhere on the story page opens the workspace with it imported. |
-| Python status pill | One instance only. It sits in the nav while the workspace is closed (hidden under 920 px) and in the workspace toolbar while it is open. |
+| Python status pill | Only in the workspace toolbar. The navbar and the story page carry no engine status. |
 | Sticky steps | The step list stays pinned; the active step follows scroll position (`aria-current="step"`). |
 | Command palette | `Ctrl+K` (or `Cmd+K`): jump to a section or run an action. cmdk inside a Radix dialog. |
 | FAQ | Radix accordion. |
