@@ -413,7 +413,7 @@ One earlier full run in this session had **1 failure**: the existing `20 rapid s
 
 ### Still open (T4.2)
 
-- `origin/main` is behind local `main`: nothing from Wave 4 has been pushed.
+- `origin/main` is at the T4.1 commit (`c47a096`); the Wave 4b commit is local until it is pushed (`git push origin main`).
 - The audio has not been auditioned on real mono speakers (`ffmpeg -ac 1`).
 - Demo video (`<= 3:00`, mono) and the Devpost submission, `>= 3 h` before Fri Dec 4, 2:00 PM PST.
 - The `Cross-Origin-Opener-Policy: same-origin` header is set; nothing in the app needs cross-origin popups, but it is worth knowing if you later embed the site.

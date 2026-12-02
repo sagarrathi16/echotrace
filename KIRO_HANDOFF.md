@@ -2,7 +2,7 @@
 
 This standalone repository (`echotrace/`) builds **EchoTrace: Acoustic Code Sonar** across Waves 0–4 for **Fri Dec 4, 2026, 2:00 PM PST (`Sat Dec 5, 3:30 AM IST`)**.
 
-> **Status (Dec 2, 2026):** Waves 0–3 and **T4.1** (full Playwright + axe-core audit, clean-room build) are complete and committed. The static app is deployed to Cloudflare Pages at <https://echotrace-7yf.pages.dev> with a least-privilege CSP (`apps/web/public/_headers`). **Still open (T4.2):** push to the public GitHub repo, a real mono listening test of the audio, the `<= 3:00` mono demo video, and the Devpost submission (`>= 3 h` early). Verified numbers live in [`docs/KIRO_EVIDENCE.md`](docs/KIRO_EVIDENCE.md); redeploy with `npm run deploy:pages` and check it with `npm run smoke:live -- <url>`.
+> **Status (Dec 2, 2026):** Waves 0–3 and **T4.1** (full Playwright + axe-core audit, clean-room build) are complete and committed. The static app is deployed to Cloudflare Pages at <https://echotrace-7yf.pages.dev> with a least-privilege CSP (`apps/web/public/_headers`). **Still open (T4.2):** push the latest commit to the public GitHub repo and check its About section, a real mono listening test of the audio, the `<= 3:00` mono demo video, and the Devpost submission (`>= 3 h` early). Verified numbers live in [`docs/KIRO_EVIDENCE.md`](docs/KIRO_EVIDENCE.md); redeploy with `npm run deploy:pages` and check it with `npm run smoke:live -- <url>`.
 >
 > Sections 1–3 below remain accurate. Section 4 is the original Wave 0 starter prompt, kept for reference.
 
