@@ -317,3 +317,58 @@ This completes the load-bearing Kiro toolchain for Kiroween submission.
 - Audio has still not been auditioned on real mono laptop speakers; the Wave 4 mono check is open.
 - `/frontend-design` was not re-run and `/autoplan` was not run in this closeout.
 - No `PostFileSave` / `PreTaskExec` / `Stop` hook block fired during this session.
+
+---
+
+## Wave 4a Evidence: T4.1, full E2E + axe-core audit and clean-room build (`2026-12-02`, ~14:30-15:30 IST, Windows / PowerShell, Node v26.13.1)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 4 (T4.1)`. Every number below was measured in this session from the commands and the Playwright JSON report (`test-results/final-report.json`); nothing is estimated. **Network is required:** `npm ci` and the live-jsDelivr Pyodide tests (Python halting, Python import blocking, `Warming -> Ready`) need internet. The 0-skipped result holds only with network access.
+
+### Clean-room gate results
+
+Steps run in order after deleting `packages/core/dist`, `packages/mcp/dist` and `apps/web/dist` (nothing was serving port 4173):
+
+| Command | Result |
+|---|---|
+| `npm ci` | exit `0`: 92 packages added, 0 vulnerabilities (the `prepare` script rebuilt `packages/*/dist`) |
+| `npm test` | exit `0`: **20 files, 201 tests passed** (baseline before T4.1: 19 files, 194 tests; +7 = 6 sibling-folding tests in core, 1 folded-set keyboard test in web) |
+| `npm run verify:kiro -- --offline-fallback` | exit `0`: `[verify-kiro PASS] ... (OFFLINE_FALLBACK)` |
+| `npm run build` | exit `0` |
+| `npx playwright test` (`CI=1`, production bundle, headless Chromium, live CDN) | exit `0`: **76 passed, 0 failed, 0 skipped, 0 flaky** in 306.8 s (baseline: 54 passed; +21 AC-mapped tests in `tests/e2e/acceptance.spec.ts`, +1 axe state for the folded profile) |
+| `node scripts/verify-kiro.mjs --test-negative-fixture` | exit `2` (as required) |
+| `node scripts/verify-kiro.mjs --stop-gate --test-negative-fixture` | exit `0`, STDOUT parsed as JSON: `decision = "block"` with a `reason` |
+| Checklist scan (`eval(` anywhere, `new Function(` outside the Worker, exactly 1 in the Worker) | exit `0` |
+
+### Acceptance criteria, measured (from `tests/e2e/acceptance.spec.ts`)
+
+| AC | Measured |
+|---|---|
+| AC-001 | fresh-context FCP **160 ms** (limit 2000); Hunt 1 Run A in-Worker **7 ms** (limit 100; wall 11 ms), run completed while the pill was still `Warming`, then `Ready` |
+| AC-002 | loop bound 12 / 8 / 4: steps **40 / 28 / 16** (equal 12-step deltas, so exactly linear), flame total **26 / 18 / 10**, `crunch` loop ticks 12 / 8 / 4, hotspot at 12 and 8 only (`loopTicks >= 8`), 0 hotspots at 4. Commented-out and never-called loops: 0 ticks on every row |
+| AC-003 | `while (true) {}`: **5000** steps, click-to-result **76 ms** (in-run 14 ms), `TraceLimitExceeded` banner + tree frame, watchdog not used, 0 restarts, UI timer latency about 0 ms, next run works and typing works. Python `loop(n+1)`: 997 steps, 191 ms; Python `while True: pass`: 2500 steps, 144 ms |
+| AC-004 | 10 JS escape attempts (`fetch`, XHR, WebSocket, EventSource, `importScripts`, `sendBeacon`, `Function('return this').fetch`, `window`, `document`, `localStorage`) all blocked; 0 outbound requests; no window, title or storage mutation. Python: `import js` / `js.alert` and `urllib.request` blocked, 0 `alert` calls, 0 outbound requests. `eval(`: 0 occurrences in `apps/web/src`; `new Function(`: exactly 1, in `workers/js-tracer.worker.ts` |
+| AC-006 / REQ-03.5 | radar spectrum pixels: 0 idle, **1661** playing, **0** under Mute (`M`). Highlighted line, active treegrid row and the cue line agreed on every sample; cursor lag emit `<= 10.7 ms`, DOM commit `<= 16.3 ms` over 8 cues (limit 32 ms) |
+| AC-007 | whole flow by keyboard (`Ctrl+Enter`, `Arrow*`, `Alt+Arrow*`, `Home/End`, `Enter`, `Space`) with **0** mouse/pointer events counted |
+| AC-008 | 20 keydowns in 1809 ms gave **1** polite update (limit 2, spacing `>= 170 ms`), 0 `assertive`/`alert` regions. Speech: 0 `speak` calls by default; after `S` every `speak` is preceded by `cancel`; `M` silences it |
+| AC-019 | `B`: curtain visible, source `inert`, no highlight; `Home`, `Alt+ArrowDown` landed on `priceCart` line 11 with the live text `priceCart, line 11, N steps, N loop ticks, hotspot`; `B` lifted: highlight on line 11, equal to the focused row's line |
+| AC-017 | Run A vs Run B: steps **49 -> 40 (-9, -18.4%)**, hotspots **7 -> 0**, A cues before B cues |
+| AC-018 | **1,471,997-byte** `.cpuprofile` (4000 nodes, 80,000 samples) pasted: hotspot `findProduct` row painted in **72.8 ms** in the full run, and **71.6-82.8 ms across 5 cold repeats** (limit 200 ms), **104 rows mounted** instead of about 4000 |
+| AC-020 | `bugfix.md`: 1081 chars, blocks in order `Current Behavior (Defect)` / `Expected Behavior (Correct)` / `Unchanged Behavior (Regression Prevention)` with `SHALL CONTINUE TO` below the third, quotes `priceCart`, line 11 and `49 steps overall`; the downloaded file equals the preview |
+| AC-009 | `@axe-core/playwright` (wcag2a/2aa/21a/21aa/22aa + best-practice): **0** critical/serious in landing, active hotspot trace, Eyes-Free (`B`), `TraceLimitExceeded`, `S`+`M` muted, plus the folded large-profile state with the fold row focused |
+
+### Defects and findings caught while building
+
+1. **AC-018: a large profile hid its own top hotspot.** `adopt()` collapsed every trace over 400 nodes, so a 4000-node profile showed one `(root)` row and the culprit was not a row, not reachable with `Alt+ArrowDown`, and not highlighted in the tree. Measurements: collapsed root 76 ms cold (about 21 ms warm) but no hotspot row; expanding everything 864 ms; expanding only the path to the culprit (`pathToCulprit`) plus `content-visibility` rows still 205-215 ms cold, because `(root)` has about 3,997 direct children that React mounted. The 200 ms budget was not loosened.
+2. **Fix, in `@echotrace/core` and the treegrid:** `buildTreeGridRows(roots, expanded, options)` now accepts `maxVisibleChildren` (`SIBLING_FOLD_LIMIT = 100`), `pinnedIds` (the active row) and `unfoldedParents`. A parent with more children shows its hottest ones (hotspot, then loop ticks, then self steps), every expanded child and the active row, in call order, and one collapsed `+ K remaining frames` row (`aria-expanded="false"`). Shown rows keep their real `aria-posinset` of the real `aria-setsize`. `Enter`, `Space`, `ArrowRight` or a click opens the fold (focus moves to the first revealed frame; opening all 3,900 rows is the user's explicit choice). The default call (no options) is unchanged, so `checkAriaInvariants` and PBT-05 still validate the full tree. `TraceTreeGrid` announces the fold row through the existing polite region.
+3. **Compliance checklist conflict:** `docs/submission/compliance-checklist.md` failed on any `new Function(` in `apps/web/src/`, but the sandboxed JS tracer Worker legitimately has one. The scan now forbids `eval(` everywhere, forbids `new Function(` everywhere except `workers/js-tracer.worker.ts`, and requires exactly one there. The same rule is enforced by `apps/web/test/no-eval.test.ts` and by the AC-004 test.
+4. Test-side slips, fixed in the tests (no assertion weakened): a regex that assumed `3,9xx` hidden frames (actual 3,897), and a regex that forgot the DOM id prefix `tg-row-`. A first attempt to patch files through a PowerShell 5 script failed on `-Encoding utf8NoBOM` before writing anything; the files were then written with the editor tool, so no BOM or encoding damage.
+5. No property counterexample and no `PostFileSave` / `PreTaskExec` / `Stop` hook block fired this session.
+
+### Decisions and honest notes
+
+- `/autoplan` was not run and the UI was not redesigned; front-end code changed only for the AC-018 defect (`App.tsx`, `TraceTreeGrid.tsx`, `styles.css`).
+- The fold limit of 100 is a heuristic. A frame hidden inside a fold is not reachable by `Alt+ArrowDown` until the fold is opened; hotspots rank first, so hot frames are shown before cold ones.
+- The fold row sets `aria-posinset` equal to `aria-setsize` as a stand-in for the hidden tail of the set; this passes axe and the structural checks, but it has not been tried with NVDA or VoiceOver.
+- **Audio still not auditioned on real mono laptop speakers.** The Wave 4 mono check (`ffmpeg -ac 1`) remains a manual step for T4.2.
+- Playwright runs headless Chromium without a real audio device; cursor lag is measured against the `AudioContext` clock.
+- `KIRO_HANDOFF.md` had no uncommitted edits at the start of this session (`git status` was clean), so nothing from it was left out of the T4.1 commit. It still describes the Wave 0 starting state ("zero product source files pre-scaffolded") and should be refreshed before the T4.2 submission.

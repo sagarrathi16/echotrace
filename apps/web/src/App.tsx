@@ -23,8 +23,8 @@ import { TraceTreeGrid } from './components/TraceTreeGrid';
 import { VisualSonarCanvas } from './components/VisualSonarCanvas';
 import type { EchoTraceDiagnostics } from './diagnostics';
 import { diagnosticsEnabled, installDiagnostics } from './diagnostics';
-import { importNote, ingestProfileText, isProfileKind } from './ingest';
 import type { IngestKind } from './ingest';
+import { importNote, ingestProfileText, isProfileKind } from './ingest';
 import type { ViewLanguage } from './presets';
 import { PRESETS } from './presets';
 import type { PyodideStatus } from './workers/protocol';
@@ -56,6 +56,19 @@ function culpritOf(analysis: TraceAnalysisResult): CallTreeNode | null {
   const thrown = all.find((n) => n.exception !== null);
   if (thrown) return thrown;
   return [...analysis.hotspotFrames].sort((a, b) => b.loopTicks - a.loopTicks || b.totalSteps - a.totalSteps)[0] ?? null;
+}
+
+/** Ids of every ancestor of `target` (the rows that must be expanded for it to show). Empty when there is no target. */
+function pathToCulprit(all: readonly CallTreeNode[], target: CallTreeNode | null): Set<string> {
+  const ids = new Set<string>();
+  if (!target) return ids;
+  const byId = new Map(all.map((n) => [n.id, n] as const));
+  let cursor = target.parentId;
+  while (cursor) {
+    ids.add(cursor);
+    cursor = byId.get(cursor)?.parentId ?? null;
+  }
+  return ids;
 }
 
 function describeNode(n: CallTreeNode): string {
@@ -178,7 +191,9 @@ export default function App() {
 
   const adopt = useCallback((view: RunView) => {
     setShown(view);
-    const ids = flattenTree(view.analysis.rootNodes).length > 400 ? new Set<string>() : parentsWithChildren(view.analysis.rootNodes);
+    const all = flattenTree(view.analysis.rootNodes);
+    // Small trees open fully. Large trees open only the path down to the culprit, so the top hotspot is a visible row.
+    const ids = all.length > 400 ? pathToCulprit(all, culpritOf(view.analysis)) : parentsWithChildren(view.analysis.rootNodes);
     setExpanded(ids);
     setActiveId(view.analysis.rootNodes[0]?.id ?? null);
     setActiveLine(null);
@@ -666,6 +681,7 @@ export default function App() {
               onActiveChange={onActiveChange}
               onToggle={onToggle}
               onActivate={onActivate}
+              onAnnounce={(text) => speech.push(text)}
             />
           ) : (
             <p id="trace-tree" className="muted" tabIndex={-1}>

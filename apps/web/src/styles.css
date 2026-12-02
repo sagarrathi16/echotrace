@@ -640,6 +640,12 @@ select:disabled {
   border-bottom: 1px solid var(--rule);
 }
 
+/* Off-screen rows skip layout and paint (they stay in the accessibility tree), so a 4000-row profile opens fast. */
+.tg-row:not(.tg-header) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.25rem;
+}
+
 .tg-header {
   position: sticky;
   top: 0;
@@ -670,6 +676,12 @@ select:disabled {
   background: #1b4a5b;
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+.tg-fold {
+  cursor: pointer;
+  font-style: italic;
+  color: var(--ink-muted);
 }
 
 .tg-hotspot .tg-frame {

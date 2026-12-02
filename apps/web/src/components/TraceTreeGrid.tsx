@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import type { AriaTreeRowSpec, CallTreeNode } from '@echotrace/core';
+import { SIBLING_FOLD_LIMIT, buildTreeGridRows, foldParentId } from '@echotrace/core';
 import type { KeyboardEvent } from 'react';
-import { buildTreeGridRows } from '@echotrace/core';
-import type { CallTreeNode } from '@echotrace/core';
+import { useEffect, useMemo, useState } from 'react';
 import { navigate } from './treegrid-nav';
 
 export const rowDomId = (id: string): string => `tg-row-${id}`;
@@ -13,26 +13,64 @@ interface Props {
   onActiveChange: (id: string, via: 'keyboard' | 'pointer') => void;
   onToggle: (id: string, expanded: boolean) => void;
   onActivate: (id: string) => void;
+  /** Plain-text message for the polite live region (used for the "+ K remaining frames" row). */
+  onAnnounce?: (text: string) => void;
 }
 
 const HEADERS = ['Frame', 'Depth', 'Hotspot / Ticks', 'Status'] as const;
 
-/** WAI-ARIA treegrid with aria-activedescendant focus management. */
-export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, onToggle, onActivate }: Props) {
-  const rows = useMemo(() => buildTreeGridRows(roots, expandedIds), [roots, expandedIds]);
+/**
+ * WAI-ARIA treegrid with aria-activedescendant focus management.
+ *
+ * A parent with more than SIBLING_FOLD_LIMIT direct children shows its hottest children and one
+ * collapsed "+ K remaining frames" row, so a flat 4000-frame profile mounts about 100 rows instead of 4000.
+ * Enter, Space, ArrowRight or a click on that row reveals the rest.
+ */
+export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, onToggle, onActivate, onAnnounce }: Props) {
+  const [unfolded, setUnfolded] = useState<{ roots: readonly CallTreeNode[]; parents: ReadonlySet<string> }>({ roots, parents: new Set() });
+  // A new trace starts folded again.
+  const unfoldedParents = unfolded.roots === roots ? unfolded.parents : new Set<string>();
+
+  const rows = useMemo(
+    () =>
+      buildTreeGridRows(roots, expandedIds, {
+        maxVisibleChildren: SIBLING_FOLD_LIMIT,
+        pinnedIds: new Set(activeId ? [activeId] : []),
+        unfoldedParents,
+      }),
+    [roots, expandedIds, activeId, unfoldedParents],
+  );
 
   useEffect(() => {
     if (activeId) document.getElementById(rowDomId(activeId))?.scrollIntoView({ block: 'nearest' });
   }, [activeId]);
+
+  /** Reveal the folded siblings under `row` and move focus to the first revealed frame. */
+  const unfold = (row: AriaTreeRowSpec): void => {
+    if (!row.fold) return;
+    const parents = new Set(unfoldedParents);
+    parents.add(row.fold.parentId);
+    setUnfolded({ roots, parents });
+    onActiveChange(row.fold.firstHiddenId, 'keyboard');
+    onAnnounce?.(`Showing ${row.fold.hiddenCount.toLocaleString('en-US')} more frames.`);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.ctrlKey || event.metaKey) return;
     const result = navigate(rows, activeId, { key: event.key, altKey: event.altKey });
     if (!result) return;
     event.preventDefault();
-    if (result.setExpanded) onToggle(result.setExpanded.id, result.setExpanded.expanded);
-    if (result.activeId !== activeId) onActiveChange(result.activeId, 'keyboard');
-    if (result.activate) onActivate(result.activeId);
+    const foldRow = foldParentId(result.activeId) !== null ? rows.find((r) => r.id === result.activeId) : undefined;
+    if (foldRow && result.setExpanded?.expanded) {
+      unfold(foldRow);
+      return;
+    }
+    if (result.setExpanded && foldParentId(result.setExpanded.id) === null) onToggle(result.setExpanded.id, result.setExpanded.expanded);
+    if (result.activeId !== activeId) {
+      onActiveChange(result.activeId, 'keyboard');
+      if (foldRow) onAnnounce?.(`${foldRow.name}. Press Enter to show them.`);
+    }
+    if (result.activate && !foldRow) onActivate(result.activeId);
   };
 
   return (
@@ -58,7 +96,7 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
           key={row.id}
           id={rowDomId(row.id)}
           role="row"
-          className={`tg-row${row.id === activeId ? ' tg-active' : ''}${row.isHotspot ? ' tg-hotspot' : ''}`}
+          className={`tg-row${row.id === activeId ? ' tg-active' : ''}${row.isHotspot ? ' tg-hotspot' : ''}${row.fold ? ' tg-fold' : ''}`}
           aria-level={row.ariaLevel}
           aria-posinset={row.ariaPosInSet}
           aria-setsize={row.ariaSetSize}
@@ -66,7 +104,11 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
           aria-selected={row.id === activeId}
           data-node-id={row.id}
           data-line={row.line}
-          onClick={() => onActiveChange(row.id, 'pointer')}
+          data-fold-hidden={row.fold?.hiddenCount}
+          onClick={() => {
+            if (row.fold) unfold(row);
+            else onActiveChange(row.id, 'pointer');
+          }}
         >
           <div role="gridcell" className="tg-cell tg-frame" style={{ paddingLeft: `${(row.ariaLevel - 1) * 16 + 8}px` }}>
             <span aria-hidden="true" className="tg-twisty">

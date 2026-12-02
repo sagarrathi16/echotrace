@@ -29,6 +29,22 @@ const tree = [node('root', 1, [node('a', 2, [node('a1', 3), node('a2', 3, [], tr
 const open = new Set(['root', 'a']);
 const rows = () => buildTreeGridRows(tree, open);
 
+describe('treegrid keyboard map on a folded set', () => {
+  const kids = Array.from({ length: 12 }, (_, i) => node(`k${i}`, 2, [], i === 9));
+  const folded = () => buildTreeGridRows([node('top', 1, kids)], new Set(['top']), { maxVisibleChildren: 3 });
+
+  it('Alt+ArrowDown still finds the hotspot, and the fold row opens with Enter, Space and ArrowRight', () => {
+    const rows2 = folded();
+    expect(rows2.map((r) => r.id)).toEqual(['top', 'k0', 'k1', 'k9', 'fold:top']);
+    expect(navigate(rows2, 'top', { key: 'ArrowDown', altKey: true })?.activeId).toBe('k9');
+    for (const key of ['Enter', ' ', 'ArrowRight']) {
+      expect(navigate(rows2, 'fold:top', { key })?.setExpanded).toEqual({ id: 'fold:top', expanded: true });
+    }
+    expect(navigate(rows2, 'fold:top', { key: 'ArrowLeft' })?.activeId).toBe('top'); // collapsed row goes to its parent
+    expect(navigate(rows2, 'k9', { key: 'ArrowDown' })?.activeId).toBe('fold:top');
+  });
+});
+
 describe('treegrid keyboard map', () => {
   it('Arrow Down/Up, Home and End move through visible rows and clamp at the ends', () => {
     expect(navigate(rows(), 'root', { key: 'ArrowDown' })?.activeId).toBe('a');

@@ -134,6 +134,8 @@ export interface AriaTreeRowSpec {
   role: 'row';
   cells: ['Frame', 'Depth', 'Hotspot/Ticks', 'Status'];
   values: [string, string, string, string];
+  /** Present only on the synthetic "+ K remaining frames" row that stands in for folded siblings. */
+  fold?: { parentId: string; hiddenCount: number; firstHiddenId: string };
 }
 
 export type AriaViolationCode =

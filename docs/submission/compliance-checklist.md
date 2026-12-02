@@ -208,9 +208,20 @@ console.log("Kiro v1 schema & manifest checks passed.");
 '
 
 echo "=== 3. Worker Isolation & Security Hygiene Scan ==="
-if grep -rnE '(window\.eval\b|\beval[[:space:]]*\(|new Function[[:space:]]*\()' apps/web/src/; then
-  echo "FAIL: forbidden main-thread eval()/new Function() in apps/web/src/" && exit 1
+# eval() is forbidden everywhere in apps/web/src/.
+if grep -rnE '(window\.eval\b|\beval[[:space:]]*\()' apps/web/src/; then
+  echo "FAIL: forbidden eval() in apps/web/src/" && exit 1
 fi
+# new Function() is forbidden everywhere EXCEPT the sandboxed JS tracer Worker. That single call
+# (apps/web/src/workers/js-tracer.worker.ts) is the sandbox itself: it runs inside a Web Worker whose
+# fetch/XMLHttpRequest/WebSocket/EventSource/importScripts/navigator are removed, never on `window`
+# (AGENTS.md invariant 1: zero eval()/new Function() on window). The same rule is enforced by
+# apps/web/test/no-eval.test.ts and the AC-004 test in tests/e2e/acceptance.spec.ts.
+if grep -rnE --exclude=js-tracer.worker.ts 'new Function[[:space:]]*\(' apps/web/src/; then
+  echo "FAIL: forbidden new Function() outside workers/js-tracer.worker.ts" && exit 1
+fi
+test "$(grep -cE 'new Function[[:space:]]*\(' apps/web/src/workers/js-tracer.worker.ts)" = "1" \
+  || { echo "FAIL: expected exactly 1 new Function() in workers/js-tracer.worker.ts"; exit 1; }
 if git grep -nE --untracked '(AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36})' -- . ':!.git'; then
   echo "FAIL: potential hardcoded secret detected" && exit 1
 fi
