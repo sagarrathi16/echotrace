@@ -2,7 +2,18 @@ import type { SonificationCue, SonificationSchedule } from '@echotrace/core';
 import type { CursorEvent } from './cursor';
 import { PlaybackCursor } from './cursor';
 
-/** Signal chain (REQ-03.3): voices -> bus -> lowpass 2400 Hz -> compressor -> master -> analyser -> destination. */
+/**
+ * Signal chain (REQ-03.3), per voice: Oscillator -> envelope Gain -> StereoPanner (additive, +/-0.45),
+ * then the shared bus: lowpass 2400 Hz -> DynamicsCompressor -> master Gain -> AnalyserNode (fftSize 1024)
+ * -> destination.
+ *
+ * The analyser sits AFTER the master gain on purpose: Mute All ramps master to 0, so the radar
+ * flattens because the analysed signal really is silent. No separate "muted" flag is needed.
+ *
+ * Polyphony: at most MAX_VOICES (3) oscillators sound at once. Every voice (each pulse of a burst,
+ * each single cue, and each keyboard earcon) is admitted through `planVoices`, so the cap holds
+ * even when a keyboard earcon lands on top of a running schedule.
+ */
 export interface AudioGraph {
   ctx: BaseAudioContext;
   input: GainNode;
@@ -68,23 +79,199 @@ function scheduleVoice(
   osc.stop(start + durationS + 0.02);
 }
 
-/** Schedule every pulse of every cue on `ctx`, relative to `startTime` (seconds). */
+/** Hard ceiling on simultaneous oscillators (REQ-03.2, mono-safe and clip-safe). */
+export const MAX_VOICES = 3;
+/** Seconds an oscillator keeps running after its envelope ends (matches `osc.stop(start + dur + tail)`). */
+export const VOICE_TAIL_S = 0.02;
+
+export interface VoiceRequest {
+  /** Audio-clock start, seconds. */
+  start: number;
+  durationS: number;
+  /** Higher wins when the cap is full. */
+  priority: number;
+}
+
+/** A voice that is already scheduled on the audio clock. Occupies a slot over [start, end). */
+export interface LiveVoice {
+  start: number;
+  end: number;
+}
+
+export interface VoicePlan {
+  /** `accepted[i]` is true when `requests[i]` may sound. */
+  accepted: boolean[];
+  /** Highest number of simultaneous voices in the final set (live + accepted). */
+  peak: number;
+}
+
+export interface VoiceStats {
+  scheduled: number;
+  dropped: number;
+  peak: number;
+}
+
+/** Halt chime > sawtooth hotspot burst > everything else (healthy sine / triangle). */
+export function voicePriority(cue: Pick<SonificationCue, 'isHaltChime' | 'timbre'>): number {
+  if (cue.isHaltChime) return 2;
+  return cue.timbre === 'sawtooth' ? 1 : 0;
+}
+
+const endOfRequest = (r: VoiceRequest): number => r.start + r.durationS + VOICE_TAIL_S;
+
+/** Peak overlap of half-open intervals [start, end). Touching intervals do not overlap. */
+function peakOverlap(intervals: ReadonlyArray<LiveVoice>): number {
+  const events: Array<[number, number]> = [];
+  for (const v of intervals) {
+    if (v.end > v.start) events.push([v.start, 1], [v.end, -1]);
+  }
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let cur = 0;
+  let peak = 0;
+  for (const [, d] of events) {
+    cur += d;
+    if (cur > peak) peak = cur;
+  }
+  return peak;
+}
+
+/**
+ * Pure voice admission. Voices are considered by priority (highest first), then by start time, then by
+ * request order, so the outcome is deterministic. A voice is accepted only if the number of simultaneous
+ * voices stays <= `max` across its whole lifetime (including voices already on the ledger). Voices that
+ * are already scheduled are never preempted, and an accepted voice is never shortened.
+ */
+export function planVoices(requests: readonly VoiceRequest[], live: readonly LiveVoice[] = [], max: number = MAX_VOICES): VoicePlan {
+  const order = requests
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const ra = requests[a] as VoiceRequest;
+      const rb = requests[b] as VoiceRequest;
+      return rb.priority - ra.priority || ra.start - rb.start || a - b;
+    });
+
+  // Kept intervals, sorted by start, so a candidate only inspects its neighbourhood.
+  const kept: LiveVoice[] = [];
+  let maxLen = 0;
+  const insert = (v: LiveVoice): void => {
+    let lo = 0;
+    let hi = kept.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((kept[mid] as LiveVoice).start <= v.start) lo = mid + 1;
+      else hi = mid;
+    }
+    kept.splice(lo, 0, v);
+    maxLen = Math.max(maxLen, v.end - v.start);
+  };
+  for (const v of live) if (v.end > v.start) insert({ start: v.start, end: v.end });
+
+  const firstAtOrAfter = (t: number): number => {
+    let lo = 0;
+    let hi = kept.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((kept[mid] as LiveVoice).start < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const fits = (s: number, e: number): boolean => {
+    const overlapping: LiveVoice[] = [];
+    for (let i = firstAtOrAfter(s - maxLen); i < kept.length; i++) {
+      const k = kept[i] as LiveVoice;
+      if (k.start >= e) break;
+      if (k.end > s) overlapping.push(k);
+    }
+    if (overlapping.length < max) return true;
+    // Concurrency only rises where a voice starts, so check the candidate's start and each overlapping start.
+    const points = [s, ...overlapping.map((k) => k.start).filter((t) => t > s)];
+    for (const t of points) {
+      let n = 0;
+      for (const k of overlapping) if (k.start <= t && t < k.end) n++;
+      if (n >= max) return false;
+    }
+    return true;
+  };
+
+  const accepted: boolean[] = requests.map(() => false);
+  for (const i of order) {
+    const r = requests[i] as VoiceRequest;
+    const s = r.start;
+    const e = endOfRequest(r);
+    if (!(e > s)) continue;
+    if (fits(s, e)) {
+      accepted[i] = true;
+      insert({ start: s, end: e });
+    }
+  }
+  return { accepted, peak: peakOverlap(kept) };
+}
+
+/**
+ * Voices already scheduled on the audio clock. Shared by `play()` and `playCue()` so a keyboard earcon
+ * cannot stack on top of a running schedule. Voices can be tagged with an owner (the playback session)
+ * so `stop()` frees exactly the voices it silenced.
+ */
+export class VoiceLedger {
+  private voices: Array<LiveVoice & { owner: unknown }> = [];
+
+  record(voice: LiveVoice, owner: unknown = null): void {
+    this.voices.push({ start: voice.start, end: voice.end, owner });
+  }
+
+  /** Voices still sounding or scheduled after `now`. Prunes voices that have ended. */
+  snapshot(now: number): LiveVoice[] {
+    this.voices = this.voices.filter((v) => v.end > now);
+    return this.voices.map((v) => ({ start: v.start, end: v.end }));
+  }
+
+  release(owner: unknown): void {
+    this.voices = this.voices.filter((v) => v.owner !== owner);
+  }
+
+  clear(): void {
+    this.voices = [];
+  }
+}
+
+/**
+ * Schedule every pulse of every cue on `ctx`, relative to `startTime` (seconds). Every voice is admitted
+ * through `planVoices`, so at most MAX_VOICES oscillators ever sound at once. Pass a `ledger` to share
+ * the cap with voices scheduled by earlier calls.
+ */
 export function scheduleCues(
   ctx: BaseAudioContext,
   destination: AudioNode,
   cues: readonly SonificationCue[],
   startTime: number,
-): void {
+  ledger?: VoiceLedger,
+  owner: unknown = null,
+): VoiceStats {
+  const voices: Array<{ cue: SonificationCue; start: number; durationS: number }> = [];
   for (const cue of cues) {
     const base = startTime + cue.offsetMs / 1000;
     if (cue.pulseCount > 1 && cue.pulseRateHz > 0) {
       const interval = 1 / cue.pulseRateHz;
       const pulseDur = Math.min(0.06, interval * 0.7);
-      for (let p = 0; p < cue.pulseCount; p++) scheduleVoice(ctx, destination, cue, base + p * interval, pulseDur);
+      for (let p = 0; p < cue.pulseCount; p++) voices.push({ cue, start: base + p * interval, durationS: pulseDur });
     } else {
-      scheduleVoice(ctx, destination, cue, base, cue.durationMs / 1000);
+      voices.push({ cue, start: base, durationS: cue.durationMs / 1000 });
     }
   }
+  const plan = planVoices(
+    voices.map((v) => ({ start: v.start, durationS: v.durationS, priority: voicePriority(v.cue) })),
+    ledger ? ledger.snapshot(ctx.currentTime) : [],
+  );
+  let scheduled = 0;
+  voices.forEach((v, i) => {
+    if (!plan.accepted[i]) return;
+    scheduleVoice(ctx, destination, v.cue, v.start, v.durationS);
+    ledger?.record({ start: v.start, end: v.start + v.durationS + VOICE_TAIL_S }, owner);
+    scheduled++;
+  });
+  return { scheduled, dropped: voices.length - scheduled, peak: plan.peak };
 }
 
 export interface RenderStats {
@@ -135,6 +322,19 @@ export class AudioEngine {
   private graph: AudioGraph | null = null;
   private muted = false;
   private session: { gain: GainNode; cursor: PlaybackCursor; t0: number } | null = null;
+  private readonly ledger = new VoiceLedger();
+  private readonly stats: VoiceStats = { scheduled: 0, dropped: 0, peak: 0 };
+
+  /** Running totals since this engine was created: voices played, voices dropped by the cap, peak overlap (<= 3). */
+  get voiceStats(): Readonly<VoiceStats> {
+    return { ...this.stats };
+  }
+
+  private account(s: VoiceStats): void {
+    this.stats.scheduled += s.scheduled;
+    this.stats.dropped += s.dropped;
+    this.stats.peak = Math.max(this.stats.peak, s.peak);
+  }
 
   get analyser(): AnalyserNode | null {
     return this.graph?.analyser ?? null;
@@ -179,7 +379,7 @@ export class AudioEngine {
     const t0 = ctx.currentTime + LOOKAHEAD_S;
     const gain = ctx.createGain();
     gain.connect(graph.input);
-    scheduleCues(ctx, gain, schedule.cues, t0);
+    this.account(scheduleCues(ctx, gain, schedule.cues, t0, this.ledger, gain));
     const cursor = new PlaybackCursor(
       () => (ctx.currentTime - t0) * 1000,
       schedule.cues,
@@ -187,6 +387,7 @@ export class AudioEngine {
       handlers.onCue,
       () => {
         this.session = null;
+        this.ledger.release(gain);
         gain.disconnect();
         handlers.onEnd();
       },
@@ -199,7 +400,7 @@ export class AudioEngine {
   async playCue(cue: SonificationCue): Promise<void> {
     const graph = await this.ensure();
     const ctx = graph.ctx as AudioContext;
-    scheduleCues(ctx, graph.input, [{ ...cue, offsetMs: 0 }], ctx.currentTime + 0.01);
+    this.account(scheduleCues(ctx, graph.input, [{ ...cue, offsetMs: 0 }], ctx.currentTime + 0.01, this.ledger));
   }
 
   stop(): void {
@@ -208,11 +409,14 @@ export class AudioEngine {
     cursor.stop();
     gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
     setTimeout(() => gain.disconnect(), 120);
+    // The session's voices are faded out, so their slots are free again.
+    this.ledger.release(gain);
     this.session = null;
   }
 
   dispose(): void {
     this.stop();
+    this.ledger.clear();
     void this.ctx?.close();
     this.ctx = null;
     this.graph = null;

@@ -20,7 +20,7 @@
 
 ## R4: Semantic `role="treegrid"`, Eyes-Free Challenge Mode & Speech Hygiene (`FR-008`, `FR-009`, `FR-015`)
 - **REQ-04.1:** WHEN trace nodes are rendered in the explorer, THE SYSTEM SHALL output semantic WAI-ARIA `role="treegrid"` rows satisfying `aria-level >= 1`, `1 <= aria-posinset <= ariaSetSize`, parent `aria-expanded` consistency, and mouse-free traversal (`Arrow*`, `Alt+Arrow*`, `Home`, `End`, `Enter`, `Space`) with zero critical or serious `@axe-core/playwright` violations.
-- **REQ-04.2:** WHEN a user steps rapidly across rows, THE SYSTEM SHALL debounce `aria-live="polite"` announcements by at least 180 ms, invoke `window.speechSynthesis?.cancel()` prior to speaking any new summary, and honor `Mute Speech / Earcons Only` (`S`) and `Mute All Audio` (`M`).
+- **REQ-04.2:** WHEN a user steps rapidly across rows, THE SYSTEM SHALL debounce `aria-live="polite"` announcements by at least 180 ms, invoke `window.speechSynthesis?.cancel()` prior to speaking any new summary, and keep spoken output opt-in: speech starts Off (Earcons Only, live-region text only) and `S` toggles Speech On/Off, so EchoTrace never talks over NVDA or VoiceOver; `Mute All Audio` (`M`) silences audio and speech together.
 - **REQ-04.3:** WHEN the user toggles Eyes-Free Challenge Mode (`B`), THE SYSTEM SHALL veil visual source lines while keeping `role="treegrid"` focus, Radial Sonar, keyboard shortcuts, and `aria-live="polite"` summaries accessible with zero `@axe-core/playwright` critical/serious violations, and restore the highlighted culprit line when revealed.
 
 ## R5: Load-Bearing Kiro MCP, Power, Crew & Blocking Gates (`FR-010`, `FR-011`, `FR-012`)

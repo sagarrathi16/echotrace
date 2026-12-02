@@ -286,3 +286,34 @@ This completes the load-bearing Kiro toolchain for Kiroween submission.
 - The "JS run under 100 ms" check is the existing e2e assertion on the worker-reported time; this session did not record the numeric value, so none is quoted here.
 - The 2500 ms watchdog is pinned in the unit test with fake timers and exercised end to end by the `stress-regex` and Python `sum(range(10**10))` specs (wall time between 2400 and 5000 ms). `while (true) {}` never reaches the watchdog: the 5000-step guard halts it first, and the e2e asserts wall time `<= 2500 ms` with no watchdog kill.
 - Playwright drag-drop and paste are simulated by dispatching `DragEvent` and `ClipboardEvent` with a `DataTransfer`; they were not exercised with a real OS drag.
+
+---
+
+## Wave 3b closeout: runtime voice cap, analyser-after-master, speech wording (`2026-12-02`, ~14:15-14:35 IST, Windows / PowerShell)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 3 (T3.2)` closeout. T3.2 was already checked `[x]` in `tasks.md` and stays checked. The UI was not redesigned and `/autoplan` was not run, by decision.
+
+| Command | Result |
+|---|---|
+| `npm test` (baseline, before changes) | exit `0`: 18 files, 174 tests |
+| `npm test` (after) | exit `0`: **19 files, 194 tests** (20 new in `apps/web/test/voice-cap.test.ts`) |
+| `npm run build` | exit `0` |
+| `npm run verify:kiro -- --offline-fallback` | exit `0` |
+| `npm run test:e2e` (production bundle, headless Chromium, live CDN) | exit `0`: **54 passed** |
+
+### Defect found and fixed: the 3-voice cap was only a core estimate
+- `packages/core/src/sonifier.ts` caps *cue* overlap (`MAX_POLYPHONY = 3`, `computeMaxOverlap`), but `scheduleCues` in `webaudio-engine.ts` created one oscillator per *pulse* with no check, and `AudioEngine.playCue` stacked a keyboard earcon on top of a running schedule. Nothing at runtime stopped a burst of overlapping sawtooth pulses from exceeding 3 oscillators.
+- **Fix (`apps/web/src/audio/webaudio-engine.ts`):** a pure `planVoices()` admits every voice (each pulse, each single cue, each earcon). Voices are admitted by priority (halt chime, then sawtooth, then sine/triangle), then start time, then request order, and one is dropped if it would push the simultaneous count above `MAX_VOICES = 3` for any instant of its life (the `osc.stop` tail of `0.02 s` counts). A shared `VoiceLedger` lets `play()` and `playCue()` share the cap; `stop()` frees the session's voices. `engine.voiceStats` reports `{ scheduled, dropped, peak }`.
+- **Design choice:** voices that are already scheduled are never preempted or shortened (shortening a running envelope would click). The consequence: while a session already holds 3 voices, even a halt-chime earcon from the keyboard is dropped. The app only calls `playCue` when nothing is playing.
+- **Tests (`voice-cap.test.ts`):** 5 simultaneous pulses keep 3; a sawtooth evicts a sine; a halt chime survives lower-priority voices; ties keep the voice already playing; same-instant starts are deterministic; touching voices do not overlap; ledger occupancy; two `fast-check` properties (300 and 200 runs: peak <= 3 against an independent overlap oracle, and deterministic output); a fake `BaseAudioContext` that records every real oscillator `start`/`stop` for a dense synthetic burst, for the real traced Hunt 1 Run A, Run B and the A/B diff schedule, and for `playCue` spam and `playCue` during `play()`.
+- **Mutation check:** with the admission test forced to `true`, 13 of the 20 tests fail; reverted and re-run green.
+- **Measured on the real Hunt 1 schedules (from the test log):** Run A `8 cues -> 36 voices, 0 dropped, peak 1`; Run B `14 cues -> 14 voices, 0 dropped, peak 1`; A/B `22 cues -> 50 voices, 0 dropped, peak 1`. The real schedules are sequential, so the cap is a safety net that today changes nothing audible for the bundled hunts. It bites on dense synthetic bursts and on earcon spam.
+
+### Decisions recorded
+- **Analyser stays after master (`master -> analyser -> destination`).** Mute All ramps `masterGainNode` to 0, so the `AnalyserNode` really sees silence and the radar flattens with no fake `muted` flag in the canvas. `architecture.md` §3.4 was contradictory (analyser listed before master); it now describes the implemented chain (`Oscillator -> envelope Gain -> StereoPanner -> lowpass 2400 Hz -> DynamicsCompressor -> master Gain -> AnalyserNode (fftSize 1024) -> destination`). A unit test pins the connections, and the existing e2e checks that the radar flattens under Mute.
+- **Speech stays opt-in.** It starts Off (Earcons Only); `S` toggles Speech On/Off, so it never collides with NVDA or VoiceOver. Only wording changed (`architecture.md`, `requirements.md` REQ-04.2, `.kiro/steering/aria-audio-rules.md`). Button text and ids are unchanged because `a11y.spec.ts` matches them. Older wording ("Mute Speech / Earcons Only") remains in `docs/product/PRD.md`, `docs/go-to-market/pitch-and-demo.md` and `docs/ideation/red-team-report.md` as historical or pitch text; it was not edited.
+
+### Honest notes
+- Audio has still not been auditioned on real mono laptop speakers; the Wave 4 mono check is open.
+- `/frontend-design` was not re-run and `/autoplan` was not run in this closeout.
+- No `PostFileSave` / `PreTaskExec` / `Stop` hook block fired during this session.

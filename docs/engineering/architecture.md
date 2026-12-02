@@ -29,7 +29,7 @@ flowchart TB
         end
 
         Breaker["Main-Thread Watchdog\n(timeoutMs: 2500 -> Worker.terminate() + Respawn)"]
-        Audio["WebAudio DSP Synth\n(Oscillator -> Filter -> Gain -> StereoPanner -> Analyser)"]
+        Audio["WebAudio DSP Synth\n(Oscillator -> Envelope Gain -> StereoPanner -> Lowpass -> Compressor -> Master Gain -> Analyser -> destination)"]
     end
 
     subgraph SharedCore["packages/core (@echotrace/core — Zero-DOM Deterministic TypeScript)"]
@@ -459,7 +459,9 @@ Registered at `.kiro/settings/mcp.json` (and exposed via `.kiro/powers/echotrace
 
 #### Real WebAudio DSP Synth + Visual Sonar (`RT-02`, `FR-006`, `FR-007`)
 
-- **Signal Chain:** `OscillatorNode` (`sine` / `triangle` / `sawtooth`) -> `BiquadFilterNode` (`lowpass`, `2400 Hz`, softens sawtooth harshness on mono speakers) -> `GainNode` (ADSR envelope preventing clicks) -> `StereoPannerNode` (additive pan only) -> `AnalyserNode` (`fftSize = 1024`) -> `masterGainNode` -> `audioCtx.destination`.
+- **Signal Chain (as implemented in `buildGraph` / `scheduleVoice`):** each voice is `OscillatorNode` (`sine` / `triangle` / `sawtooth`) -> `GainNode` (envelope preventing clicks) -> `StereoPannerNode` (additive pan only, clamped to `[-0.45, +0.45]`). Voices share one bus: `BiquadFilterNode` (`lowpass`, `2400 Hz`, softens sawtooth harshness on mono speakers) -> `DynamicsCompressorNode` -> `masterGainNode` -> `AnalyserNode` (`fftSize = 1024`) -> `audioCtx.destination`.
+- **Analyser after master:** the `AnalyserNode` sits after `masterGainNode` so `Mute All Audio` flattens the radar by itself. The canvas has no separate "muted" flag and never fakes motion.
+- **Polyphony cap (`MAX_VOICES = 3`):** every voice (each pulse of a sawtooth burst, each single cue, each keyboard earcon) is admitted through `planVoices()` in `webaudio-engine.ts`. Voices are admitted by priority (halt chime, then sawtooth, then healthy sine / triangle), then start time. A voice is dropped if it would push the simultaneous count above `3`. Voices already scheduled are never preempted, and a shared `VoiceLedger` makes `play()` and `playCue()` share the one cap. `engine.voiceStats` reports `{ scheduled, dropped, peak }` (`peak <= 3`).
 - **Visual Sonar Waveform (`VisualSonarCanvas.tsx`):** `requestAnimationFrame` reads `analyser.getByteTimeDomainData()` and `analyser.getByteFrequencyData()` directly from the live `AnalyserNode`. Toggling `Mute All Audio` ramps `masterGainNode` cleanly to `0.0` (visually flattening the waveform), and changing pitch/pulse density alters waveform oscillation frequency and amplitude peaks in real time. Under `@media (prefers-reduced-motion: reduce)`, renders stepped peak bars updated at `4 Hz` instead of high-frequency continuous motion.
 - **Call-Stack Flame-Radar (`FlameRadar.tsx`):** Renders concentric/horizontal depth bands synchronized with the active `treegrid` row (`aria-activedescendant`) and highlights `isHotspot` frames in high-contrast amber/crimson with pattern fills (never color-only).
 
@@ -479,7 +481,7 @@ Registered at `.kiro/settings/mcp.json` (and exposed via `.kiro/powers/echotrace
 - **`speech-queue.ts`:**
   - Debounces `aria-live="polite"` transcript updates by **`180 ms`** (`>= 180 ms`), ensuring `20` rapid keystrokes in `2.0 s` emit only the final settled diagnostic summary.
   - Calls `window.speechSynthesis?.cancel()` before any optional Web Speech utterance.
-  - Exposes explicit single-click / keyboard-accessible toggles: **`Mute Speech / Earcons Only`** (`S`) and **`Mute All Audio`** (`M`).
+  - Exposes explicit single-click / keyboard-accessible toggles: **Speech On/Off** (`S`) and **`Mute All Audio`** (`M`). Speech is opt-in: it starts Off (Earcons Only, text in the polite live region only), so EchoTrace never talks over NVDA or VoiceOver. `S` turns spoken output on; turning it Off, or pressing `M`, cancels any utterance in flight.
 
 ---
 
@@ -808,7 +810,7 @@ fileMatchPattern:
 
 ## R4: Semantic `role="treegrid"` & Speech Queue Hygiene (FR-008, FR-009)
 - **REQ-04.1:** WHEN trace nodes are rendered in the explorer, THE SYSTEM SHALL output valid `role="treegrid"` rows satisfying `aria-level >= 1`, `1 <= aria-posinset <= ariaSetSize`, and parent `aria-expanded` consistency.
-- **REQ-04.2:** WHEN a user steps rapidly across rows, THE SYSTEM SHALL debounce `aria-live="polite"` announcements by at least 180 ms, invoke `speechSynthesis.cancel()` prior to new speech, and honor `Mute Speech / Earcons Only` and `Mute All Audio`.
+- **REQ-04.2:** WHEN a user steps rapidly across rows, THE SYSTEM SHALL debounce `aria-live="polite"` announcements by at least 180 ms, invoke `speechSynthesis.cancel()` prior to new speech, start with speech Off (Earcons Only) with `S` toggling Speech On/Off, and honor `Mute All Audio` (`M`).
 
 ## R5: Load-Bearing Kiro MCP, Power, Crew & Blocking Gates (FR-010, FR-011, FR-012)
 - **REQ-05.1:** WHEN Kiro or a client connects to `trace-sonifier` over `stdio`, THE SYSTEM SHALL return compliant `initialize` metadata, emit zero stdout bytes on `notifications/initialized`, and enforce Zod schemas (`maxSourceBytes <= 131072`, `maxSteps <= 5000`, `timeoutMs <= 2500`).
