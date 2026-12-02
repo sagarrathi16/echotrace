@@ -7,22 +7,30 @@ export type TraceLanguage = 'typescript' | 'javascript' | 'python';
 export type TraceEventKind = 'enter' | 'exit' | 'loopTick' | 'throw' | 'limit';
 
 export interface TraceLimits {
+  /** Editable code limit: 128 KiB. */
   readonly maxSourceBytes: number;
+  /** Read-only profile / stack-log limit: 5 MiB. */
+  readonly maxProfileBytes: number;
+  /** Maximum nodes in any call tree built from a profile or log. */
+  readonly maxTreeNodes: number;
   readonly maxSteps: number;
   readonly timeoutMs: number;
+  /** A frame with `loopTicks >= hotspotLoopThreshold` is a hotspot. */
   readonly hotspotLoopThreshold: number;
 }
-
-export const DEFAULT_TRACE_LIMITS: TraceLimits = Object.freeze({
-  maxSourceBytes: 131_072,
-  maxSteps: 5_000,
-  timeoutMs: 2_500,
-  hotspotLoopThreshold: 8,
-});
 
 /** Read-only profile / stack-log limits (strict JSON.parse only, no eval). */
 export const MAX_PROFILE_BYTES = 5_242_880;
 export const MAX_TREE_NODES = 5_000;
+
+export const DEFAULT_TRACE_LIMITS: TraceLimits = Object.freeze({
+  maxSourceBytes: 131_072,
+  maxProfileBytes: MAX_PROFILE_BYTES,
+  maxTreeNodes: MAX_TREE_NODES,
+  maxSteps: 5_000,
+  timeoutMs: 2_500,
+  hotspotLoopThreshold: 8,
+});
 /**
  * Nested call trees are capped at this depth. Deeper frames are folded into their depth-capped
  * ancestor (see TraceAnalysisResult.elidedFrames), so runaway recursion (thousands of frames) can

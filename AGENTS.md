@@ -14,7 +14,7 @@ You are building **EchoTrace: Acoustic Code Sonar** inside the standalone reposi
 4. **Anomaly-First Mono-Safe Audio + Visual Parity:**
    - Healthy shallow frames (`!isHotspot && !exception && !limitExceeded && depth <= 2`): `timbre = 'sine'`, `gain <= 0.12`, `pulseCount = 1`.
    - Depth escalation: strict monotonic pentatonic pitch (`baseFrequencyHz(b) > baseFrequencyHz(a)` for `b > a`, `< 6000 Hz`).
-   - N+1 / loop hotspot (`loopTicks > 8` or sibling amplification): `sawtooth` pulse burst scaling monotonically up to `18 Hz` pulse rate, capped at `<= 3` simultaneous voices, routed through `2400 Hz` lowpass + additive `StereoPannerNode` (`[-0.45, +0.45]`) + live `AnalyserNode` Radial Echolocation Radar (`VisualSonarCanvas`) + synchronized line/row cursor (`REQ-03.5`).
+   - N+1 / loop hotspot (`loopTicks >= 8` or sibling amplification): `sawtooth` pulse burst scaling monotonically up to `18 Hz` pulse rate, capped at `<= 3` simultaneous voices, routed through `2400 Hz` lowpass + additive `StereoPannerNode` (`[-0.45, +0.45]`) + live `AnalyserNode` Radial Echolocation Radar (`VisualSonarCanvas`) + synchronized line/row cursor (`REQ-03.5`).
 5. **WAI-ARIA & Eyes-Free Accessibility:**
    - Semantic `role="treegrid"` (`aria-level >= 1`, `1 <= aria-posinset <= ariaSetSize`, full keyboard navigation `Arrow*`, `Alt+Arrow*`, `Home`, `End`, `Enter`, `Space`), Eyes-Free Challenge Mode (`B`), `S` (Earcons Only), `M` (Mute All), `aria-live="polite"` debounced `>= 180 ms`, `speechSynthesis?.cancel()` before speaking, zero critical/serious `@axe-core/playwright` violations, `@media (prefers-reduced-motion: reduce)` safe.
 

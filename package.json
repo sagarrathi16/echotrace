@@ -17,6 +17,7 @@
     "build:packages": "npm run build --workspace=@echotrace/core --if-present && npm run build --workspace=@echotrace/mcp --if-present",
     "build": "npm run build:packages && npm run build --workspace=apps/web --if-present",
     "dev": "npm run dev --workspace=apps/web",
+    "gen:presets": "node scripts/gen-hunt3.mjs",
     "pretest": "npm run build:packages",
     "test": "vitest run",
     "test:pbt": "vitest run packages/core/test",

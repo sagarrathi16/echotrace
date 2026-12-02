@@ -1,8 +1,13 @@
+
 /**
- * Editable starter code for the Acoustic Bug Hunts. These are source strings
- * that are really traced; no canned trace trees. (Wave 0 subset: Hunt 1 A/B and
- * Hunt 2. Hunt 3 uses a real .cpuprofile in Wave 1.)
+ * Editable starter code and real profile data for the 3 Acoustic Bug Hunts (REQ-01.4). Code hunts are
+ * source strings that are really traced; Hunt 3 is a real V8 `.cpuprofile`. There are no canned trace
+ * trees anywhere in this module.
  */
+
+import { HUNT3_CPUPROFILE_JSON } from './hunt3-cpuprofile.js';
+
+export { HUNT3_CPUPROFILE_JSON };
 
 /** Hunt 1, Run A: N+1 cart lookup (a linear scan per cart item). */
 export const HUNT1_RUN_A_SOURCE = `const products = [];
@@ -66,3 +71,52 @@ function total(values: number[]): number {
 
 total([1, 2, 3]);
 `;
+
+export type HuntLanguage = 'javascript' | 'typescript' | 'python' | 'cpuprofile';
+
+export interface AcousticBugHunt {
+  id: 'hunt1' | 'hunt2' | 'hunt3';
+  number: 1 | 2 | 3;
+  title: string;
+  /** `code` hunts are traced live; `profile` hunts are parsed from real profile data. */
+  kind: 'code' | 'profile';
+  language: HuntLanguage;
+  /** Editable source (Run A for Hunt 1) or the raw `.cpuprofile` JSON for Hunt 3. */
+  source: string;
+  /** Hunt 1 only: the patched Map-lookup source played as Run B. */
+  patchedSource?: string;
+  /** One-sentence brief shown next to the hunt picker. */
+  brief: string;
+}
+
+/** The 3 Acoustic Bug Hunts (REQ-01.4), in display order. */
+export const ACOUSTIC_BUG_HUNTS: readonly AcousticBugHunt[] = Object.freeze([
+  {
+    id: 'hunt1',
+    number: 1,
+    title: 'JS N+1 cart lookup: blindfold Run A vs. patched Map Run B',
+    kind: 'code',
+    language: 'javascript',
+    source: HUNT1_RUN_A_SOURCE,
+    patchedSource: HUNT1_RUN_B_SOURCE,
+    brief: 'findProduct scans the whole catalogue once per cart item. Listen for the sawtooth stutter, then play the Map fix.',
+  },
+  {
+    id: 'hunt2',
+    number: 2,
+    title: 'Python sys.settrace infinite spiral',
+    kind: 'code',
+    language: 'python',
+    source: HUNT2_PYTHON_SPIRAL_SOURCE,
+    brief: 'Unbounded recursion climbs the scale until the circuit breaker halts it with a descending chime.',
+  },
+  {
+    id: 'hunt3',
+    number: 3,
+    title: 'Real V8 .cpuprofile: slow checkout trace',
+    kind: 'profile',
+    language: 'cpuprofile',
+    source: HUNT3_CPUPROFILE_JSON,
+    brief: 'A recorded node --cpu-prof run. The dominant frame becomes the hotspot you can hear.',
+  },
+]);

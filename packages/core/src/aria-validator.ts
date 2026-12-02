@@ -112,10 +112,11 @@ export function checkAriaInvariants(roots: readonly CallTreeNode[], config: Aria
   if (config.livePoliteness !== undefined && config.livePoliteness !== 'polite') {
     add('ASSERTIVE_LIVE_FORBIDDEN', `aria-live must be "polite", got "${config.livePoliteness}"`);
   }
-  if (config.debounceMs !== undefined && config.debounceMs < 180) {
+  // `!(x >= 180)` also rejects NaN and non-numeric values.
+  if (config.debounceMs !== undefined && !(config.debounceMs >= 180)) {
     add('LIVE_DEBOUNCE_TOO_SHORT', `Live-region debounce ${config.debounceMs} ms is below 180 ms`);
   }
-  if (config.cancelsSpeech === false) {
+  if (config.cancelsSpeech !== undefined && config.cancelsSpeech !== true) {
     add('SPEECH_CANCEL_REQUIRED', 'speechSynthesis.cancel() must be called before each utterance');
   }
   return { valid: violations.length === 0, violations };

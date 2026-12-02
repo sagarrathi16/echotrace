@@ -10,7 +10,7 @@ Follow this workflow when implementing `packages/core/src/{sonifier,diff}.ts` or
 1. **Anomaly-First Audio Math (`sonifier.ts`):**
    - Enforce `baseFrequencyHz(b) > baseFrequencyHz(a)` for all depths `1 <= a < b <= 128`, staying `< 6000 Hz` (`PBT-02`).
    - Healthy shallow frames (`!isHotspot && !exception && !limitExceeded && depth <= 2`): `timbre = 'sine'`, `pulseCount = 1`, `gain <= 0.12`.
-   - Hotspots (`loopTicks > 8` or N+1 sibling amplification): modulate to `'sawtooth'` burst, scale `pulseCount` and `pulseRateHz` monotonically (`<= 18 Hz`), keep simultaneous voices `<= 3` (`PBT-03`).
+   - Hotspots (`loopTicks >= 8` or N+1 sibling amplification): modulate to `'sawtooth'` burst, scale `pulseCount` and `pulseRateHz` monotonically (`<= 18 Hz`), keep simultaneous voices `<= 3` (`PBT-03`).
    - Errors / `TraceLimitExceeded`: synthesize a distinct descending discordant halt chime.
 
 2. **Mono-Safe Mixing & Live `AnalyserNode` Routing:**

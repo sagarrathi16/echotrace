@@ -3,7 +3,8 @@ import type { TraceAnalysisResult, TraceDiffResult } from './types.js';
 /** Deterministic Before (Run A) vs After (Run B) comparison. */
 export function diffTraces(before: TraceAnalysisResult, after: TraceAnalysisResult): TraceDiffResult {
   const stepDelta = after.totalEvents - before.totalEvents;
-  const stepDeltaPct = before.totalEvents === 0 ? 0 : Math.round((stepDelta / before.totalEvents) * 1000) / 10;
+  // `+ 0` normalizes -0 (a tiny negative change rounds to -0) so equality checks and JSON stay stable.
+  const stepDeltaPct = before.totalEvents === 0 ? 0 : Math.round((stepDelta / before.totalEvents) * 1000) / 10 + 0;
   const hotspotDelta = after.hotspotCount - before.hotspotCount;
   const maxDepthDelta = after.maxDepth - before.maxDepth;
   const haltDelta = (after.haltedByLimit ? 1 : 0) - (before.haltedByLimit ? 1 : 0);
