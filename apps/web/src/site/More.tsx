@@ -38,7 +38,7 @@ function KeysView() {
               <h2 id="keys-title">Everything works without a mouse.</h2>
             </Reveal>
             <Reveal delay={0.08}>
-              <p>EchoTrace was built keyboard-first. These keys work anywhere on the page, except while you are typing in the code box.</p>
+              <p>EchoTrace was built keyboard-first. Inside the workspace these keys work everywhere, except while you are typing in the code box. Ctrl K works on every page.</p>
             </Reveal>
           </div>
           <Reveal delay={0.1}>

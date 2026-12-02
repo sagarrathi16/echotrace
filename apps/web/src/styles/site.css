@@ -59,7 +59,7 @@
   position: sticky;
   top: 0;
   z-index: 60;
-  background: color-mix(in srgb, var(--night) 84%, transparent);
+  background: color-mix(in srgb, var(--night) 94%, transparent);
   backdrop-filter: blur(14px) saturate(140%);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   border-bottom: 1px solid var(--night-line);
@@ -103,6 +103,7 @@
 
 .nav-links a {
   display: inline-block;
+  white-space: nowrap;
   padding: 10px 12px;
   border-radius: var(--r-pill);
   color: #c4c9ee;
@@ -124,6 +125,7 @@
 }
 
 .nav-search {
+  white-space: nowrap;
   gap: 0.7em;
   padding-inline: 14px;
   color: #c4c9ee;
@@ -135,6 +137,16 @@
   min-width: 0;
   padding: 0.05em 0.45em 0.18em;
   border-width: 1px 1px 3px;
+}
+
+.nav-pill {
+  display: block;
+  white-space: nowrap;
+}
+
+.nav-pill .pill {
+  background: transparent;
+  padding: 6px 12px;
 }
 
 .nav-menu {
@@ -177,6 +189,10 @@
 
   .nav-menu {
     display: inline-flex;
+  }
+
+  .nav-pill {
+    display: none;
   }
 
   .nav-search .search-label,

@@ -1,6 +1,8 @@
 import { motion, useScroll } from 'motion/react';
 import { Menu, Search, X } from 'lucide-react';
 import { memo, useState } from 'react';
+import { PyodideStatusPill } from '../components/PyodideStatusPill';
+import type { PyodideStatus } from '../workers/protocol';
 
 /** Scrolls to a section id, smoothly unless the visitor asked for less motion. Also moves focus so keyboard users land there. */
 export function goTo(id: string): void {
@@ -30,7 +32,14 @@ function BrandMark() {
   );
 }
 
-function SiteNavView({ onOpenPalette }: { onOpenPalette: () => void }) {
+interface NavProps {
+  onOpenPalette: () => void;
+  /** Python engine status. Shown here only while the workspace is closed (the workspace shows its own). */
+  py: PyodideStatus;
+  hidePill: boolean;
+}
+
+function SiteNavView({ onOpenPalette, py, hidePill }: NavProps) {
   const [open, setOpen] = useState(false);
   const { scrollYProgress } = useScroll();
 
@@ -60,6 +69,11 @@ function SiteNavView({ onOpenPalette }: { onOpenPalette: () => void }) {
           </ul>
         </nav>
         <div className="nav-tools">
+          {!hidePill && (
+            <div className="nav-pill">
+              <PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />
+            </div>
+          )}
           <button type="button" className="btn nav-search" onClick={onOpenPalette} aria-label="Search and actions Ctrl K" aria-keyshortcuts="Control+K Meta+K">
             <Search size={18} aria-hidden="true" />
             <span className="search-label">Search and actions</span>

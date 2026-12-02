@@ -41,13 +41,15 @@ principles:
   - "Say what it is before showing what it does. Every section answers one plain question: what, for whom, how, try it."
   - "Dark bands are where EchoTrace listens (the live demo). Light bands are where it explains."
   - "Motion that answers an action (a press, a scroll position) is welcome. Idle motion is limited to the ambient rings and the wave dividers, and it stops for reduced motion."
-  - "Different content gets different shapes. No row of identical cards, no single border radius: pills for actions, near-square for data, one large shell for the live console."
+  - "Different content gets different shapes. No row of identical cards, no single border radius: pills for actions, near-square for data, one full-window shell for the workspace."
   - "Colour never carries meaning alone. A hollow ring or a filled disc marks mode state; hotspots also get a dashed bar and a label."
-  - "Reveal animations move things (transform) but never fade text, so contrast is always measurable."`n  - "Performance is part of the design: ambient effects may only animate `transform` or `opacity` on small layers. Measure frame time while audio plays (target 60 fps) before adding any."`n  - "Scrolling belongs to the visitor. Components may scroll their own container, never the page (an early tree-grid `scrollIntoView` dragged visitors from the hero to the demo)."
+  - "Reveal animations move things (transform) but never fade text, so contrast is always measurable."
+  - "Performance is part of the design: ambient effects may only animate `transform` or `opacity` on small layers. Measure frame time while audio plays (target 60 fps) before adding any."
+  - "Scrolling belongs to the visitor. Components may scroll their own container, never the page (an early tree-grid `scrollIntoView` dragged visitors from the hero to the demo)."
 
 sources:
   - "Aceternity UI: spotlight hover, magnetic button, sticky-scroll story"
-  - "Magic UI: marquee, border beam, number ticker"
+  - "Magic UI: marquee, number ticker (its border beam was tried and dropped; it cost frame rate)"
   - "React Bits: text that responds, drifting backgrounds"
   - "Raycast: keyboard-first chrome, command palette"
   - "ElevenLabs (awesome-design-md): audio brand that lets atmosphere and light type carry the identity"
@@ -64,7 +66,8 @@ sources:
 2. **What it does (fog).** The mechanic analogy and four sounds: healthy hum, wasted-work buzz, climbing pitch, stop chime.
 3. **Who it is for (night).** Blind and low-vision developers, anyone who wants to spot slow code, teams that use Kiro.
 4. **How it works (fog).** Three real steps, with the left column pinned while the pictures scroll.
-5. **Try it (night).** The live console: pick a story, Run, Play, look and listen, compare, export.
+5. **Try it (night).** A short guide, then two buttons: **Open the workspace** and **Upload a file**, plus three story cards that open the workspace with that story selected.
+   The demo itself is not on this page; it is the workspace (below).
 6. **Use it without a mouse (fog).** Keyboard map, numbers, and what it reads.
 7. **Questions (night).** Plain-language FAQ, then the footer.
 
@@ -79,7 +82,9 @@ sources:
 | Wave divider | An SVG sine edge between bands drifts slowly. Decorative, `aria-hidden`. |
 | Marquee | Slow ribbon of the formats EchoTrace reads. Pauses on hover and focus, static for reduced motion. |
 | Number ticker | Counts up once in view; the final value is what a screen reader gets. |
-| Console edge light | A short light slides along the console's top edge using `transform` only. A first version animated a gradient angle around the border; that repainted the very tall console every frame and dropped playback to about 15 fps, so it was replaced. |
+| Workspace | The whole demo is one full-window Radix dialog (`#workspace` in the URL, so Back and Forward work and a link opens it directly). Two columns on wide screens (controls and editor on the left; radar, flame view, results and transcript on the right), one column below 980 px. Focus is trapped inside and the story page is hidden from assistive technology; Escape or Back closes it and focus returns to the button that opened it. Work (trace, bug hunt, toggles, audio engine, Python engine) lives in the page, not the dialog, so it survives closing and reopening. While it is open the story page is `visibility: hidden` and the hero's canvas loop stops: a hero still drawing behind it pushed the audio-synced cursor to 37-51 ms against a 32 ms limit. |
+| Launch panel | The Try-it section: guide steps, **Open the workspace**, **Upload a file** (the visible button opens a visually hidden native file input) and three story cards. A paste or a dropped file anywhere on the story page opens the workspace with it imported. |
+| Python status pill | One instance only. It sits in the nav while the workspace is closed (hidden under 920 px) and in the workspace toolbar while it is open. |
 | Sticky steps | The step list stays pinned; the active step follows scroll position (`aria-current="step"`). |
 | Command palette | `Ctrl+K` (or `Cmd+K`): jump to a section or run an action. cmdk inside a Radix dialog. |
 | FAQ | Radix accordion. |
@@ -90,4 +95,5 @@ sources:
 - Every interactive element is reachable and operable by keyboard with a visible focus ring (3px, 2px offset).
 - Text contrast at least 4.5:1 on both band colours. Control borders at least 3:1.
 - Decorative graphics are `aria-hidden`. Anything that animates respects `prefers-reduced-motion`.
+- The workspace is a modal dialog: named, focus-trapped, closes on Escape, hands focus back. B, S and M only act while it is open.
 - The live demo's test ids and element ids are a contract with `tests/e2e`; do not rename them.

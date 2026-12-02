@@ -123,17 +123,17 @@ test.describe('Bugfix drawer (keyboard only)', () => {
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
     await page.locator('#bugfix-button').click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByTestId('bugfix-drawer')).toBeVisible();
     await page.locator('#bugfix-close').click();
-    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByTestId('bugfix-drawer')).toBeHidden();
   });
 });
 
 test.describe('Cockpit accessibility', () => {
-  test('zero critical or serious axe violations on landing, traced, A/B compared and Hunt 3 states', async ({ page }) => {
+  test('zero critical or serious axe violations in the opened workspace, traced, A/B compared and Hunt 3 states', async ({ page }) => {
     const all: string[] = [];
     await openApp(page);
-    all.push(...(await seriousAxe(page, 'landing')));
+    all.push(...(await seriousAxe(page, 'workspace-start')));
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
     all.push(...(await seriousAxe(page, 'traced')));

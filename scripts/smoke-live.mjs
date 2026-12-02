@@ -48,6 +48,9 @@ try {
 
   await page.goto(`${base}/?e2e=1`);
   await page.getByRole('heading', { level: 1, name: 'EchoTrace: Acoustic Code Sonar' }).waitFor();
+  // Read the engine state right after load: the five cold loads below take long enough for Python to finish warming.
+  const pill = page.getByTestId('pyodide-pill');
+  check('Pyodide pill starts Warming', (await pill.getAttribute('data-state')) === 'warming');
   // First paint waits for the script and stylesheet to download, so one sample mostly measures the network.
   // Judge the median of five fresh (cold) loads and report the worst one.
   const fcps = [];
@@ -74,8 +77,10 @@ try {
   fcps.sort((x, y) => x - y);
   check('FCP median of 5 cold loads < 2000 ms', fcps[2] < 2000, `median ${fcps[2].toFixed(0)} ms, best ${fcps[0].toFixed(0)} ms, worst ${fcps[4].toFixed(0)} ms`);
   // ---- JS/TS AST Worker under the Worker CSP ---------------------------------------------------------------
-  const pill = page.getByTestId('pyodide-pill');
-  check('Pyodide pill starts Warming', (await pill.getAttribute('data-state')) === 'warming');
+  // The demo lives in the full-window workspace; open it from the story page the way a visitor does.
+  await page.locator('#open-workspace-hero').click();
+  await page.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor();
+  check('the workspace opens full window with #workspace in the URL', new URL(page.url()).hash === '#workspace' && (await page.getByRole('dialog', { name: 'EchoTrace workspace' }).boundingBox())?.width === page.viewportSize().width);
   await page.locator('#run-button').click();
   await page.getByTestId('summary').waitFor({ timeout: 20_000 });
   const workerMs = Number(await page.getByTestId('run-status').getAttribute('data-worker-ms'));
@@ -136,9 +141,11 @@ throw new Error(out.join(','));
   check('Compare previous run vs current is available after two runs', true);
 
   // ---- The "Hear the climb" button plays nested calls whose pitch rises with depth ---------------------------
+  await page.keyboard.press('Escape'); // back to the story page, where the button lives
+  await page.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor({ state: 'hidden' });
+  check('Escape closes the workspace and removes #workspace', new URL(page.url()).hash === '');
   await page.getByRole('button', { name: 'Hear the climb' }).click();
-  await page.waitForFunction(() => document.querySelector('#preset-select')?.value === 'deep-calls', null, { timeout: 15_000 });
-  await page.waitForFunction(() => (window.__echotrace?.lastSchedule?.cues.length ?? 0) > 0, null, { timeout: 15_000 });
+  await page.waitForFunction(() => (window.__echotrace?.lastSchedule?.cues ?? []).some((c) => c.depth >= 7), null, { timeout: 30_000 });
   const climb = await page.evaluate(() => {
     const first = new Map();
     for (const c of window.__echotrace.lastSchedule.cues) if (!first.has(c.depth)) first.set(c.depth, c.baseFrequencyHz);
@@ -147,15 +154,24 @@ throw new Error(out.join(','));
   });
   check('Hear the climb: 8+ levels, each one higher in pitch', climb.depths >= 8 && climb.rising, climb.hz.join(' < '));
 
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
-  const bad = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
-  check('axe: 0 critical/serious violations on the live site', bad.length === 0, bad.map((v) => v.id).join(','));
+  const axeNow = async () => {
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.effect?.getTiming().iterations === Infinity || a.playState !== 'running'));
+    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+    return axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').map((v) => v.id);
+  };
+  const badStory = await axeNow();
+  check('axe: 0 critical/serious violations on the live story page', badStory.length === 0, badStory.join(','));
+  await page.locator('#open-workspace-hero').click();
+  await page.getByRole('dialog', { name: 'EchoTrace workspace' }).waitFor();
+  check('the climb is waiting in the workspace', (await page.locator('#preset-select').inputValue()) === 'deep-calls');
+  const badWorkspace = await axeNow();
+  check('axe: 0 critical/serious violations in the live workspace', badWorkspace.length === 0, badWorkspace.join(','));
 
   check('no CSP violations in the console', violations.length === 0, violations[0] ?? '');
   const external = [...new Set(requested.map((u) => new URL(u).hostname))].filter((host) => !host.endsWith('pages.dev') && host !== 'cdn.jsdelivr.net' && host !== 'example.invalid');
   check('only the app origin and the Pyodide CDN were contacted', external.length === 0, external.join(','));
 } catch (err) {
-  check('smoke run completed without an unexpected error', false, String(err).split('\n')[0]);
+  check('smoke run completed without an unexpected error', false, String(err).split('\n').slice(0, 14).join(' | ').slice(0, 900));
 } finally {
   await browser.close();
 }

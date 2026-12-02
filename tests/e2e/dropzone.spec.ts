@@ -132,7 +132,7 @@ test.describe('ProfileDropzone: local drag-drop, paste and file picker (REQ-06.1
   });
 
   test('imports a Python traceback pasted anywhere on the page, and Run parses it again', async ({ page }) => {
-    await page.locator('h1').click();
+    await page.getByRole('heading', { name: 'EchoTrace workspace' }).click();
     await page.evaluate((text) => {
       const data = new DataTransfer();
       data.setData('text/plain', text);
@@ -233,9 +233,9 @@ test.describe('ProfileDropzone: local drag-drop, paste and file picker (REQ-06.1
     expect(external.urls).toEqual([]);
   });
 
-  test('has no critical or serious axe violations on the landing, success and error states', async ({ page }) => {
+  test('has no critical or serious axe violations in the opened workspace, success and error states', async ({ page }) => {
     const found: string[] = [];
-    found.push(...(await axeSeriousOrWorse(page, 'landing')));
+    found.push(...(await axeSeriousOrWorse(page, 'workspace-start')));
     await pasteText(page, NODE_LOG);
     await expect(page.getByTestId('import-status')).toContainText('Imported');
     found.push(...(await axeSeriousOrWorse(page, 'imported')));

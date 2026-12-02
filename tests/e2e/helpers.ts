@@ -13,9 +13,20 @@ export const PRESET = {
   stressRegex: 'stress-regex',
 } as const;
 
-export async function openApp(page: Page, e2e = true): Promise<void> {
+/** The story page (the landing), with the workspace closed. */
+export async function openLanding(page: Page, e2e = true): Promise<void> {
   await page.goto(e2e ? '/?e2e=1' : '/');
   await expect(page.getByRole('heading', { level: 1, name: 'EchoTrace: Acoustic Code Sonar' })).toBeVisible();
+}
+
+/** The full-window workspace (a direct load of /#workspace), where the demo and every control live. */
+export async function openApp(page: Page, e2e = true): Promise<void> {
+  await page.goto(e2e ? '/?e2e=1#workspace' : '/#workspace');
+  await expect(workspace(page)).toBeVisible();
+}
+
+export function workspace(page: Page) {
+  return page.getByRole('dialog', { name: 'EchoTrace workspace' });
 }
 
 export async function choosePreset(page: Page, id: string): Promise<void> {

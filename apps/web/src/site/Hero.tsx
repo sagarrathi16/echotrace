@@ -1,5 +1,6 @@
-import { ArrowDown, Ear, Keyboard, ShieldCheck, Volume2 } from 'lucide-react';
+import { ArrowDown, Ear, Keyboard, PanelsTopLeft, ShieldCheck, Volume2 } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
+import { UploadButton } from './UploadButton';
 import { Magnetic } from './ui';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   busy: boolean;
   onHear: () => void;
   onLearn: () => void;
+  onOpenWorkspace: () => void;
+  onFile: (file: File) => void;
 }
 
 const SIZE = 640;
@@ -31,7 +34,7 @@ const BLIPS = [
  * and the canvas beside it is a sonar that pings while idle and follows the analyser while something plays.
  * One animation loop drives both; it stops when the hero is off screen, and reduced motion draws one still frame.
  */
-function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, onLearn }: Props) {
+function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, onLearn, onOpenWorkspace, onFile }: Props) {
   const rootRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const live = useRef({ playing, activeRun, getAnalyser });
@@ -171,7 +174,13 @@ function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, on
       g.fillStyle = `rgb(${colour})`;
       g.fill();
     };
+    const html = document.documentElement;
+    const covered = (): boolean => html.hasAttribute('data-ws-open');
     const loop = (now: number): void => {
+      if (covered()) {
+        raf = 0; // the full-window workspace is open: nothing here is seen, so stop drawing
+        return;
+      }
       draw(now);
       raf = requestAnimationFrame(loop);
     };
@@ -192,7 +201,15 @@ function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, on
     });
     observer.observe(root);
     raf = requestAnimationFrame(loop);
+    const uncovered = new MutationObserver(() => {
+      if (!covered() && visible && raf === 0) {
+        last = 0;
+        raf = requestAnimationFrame(loop);
+      }
+    });
+    uncovered.observe(html, { attributes: true, attributeFilter: ['data-ws-open'] });
     return () => {
+      uncovered.disconnect();
       observer.disconnect();
       cancelAnimationFrame(raf);
     };
@@ -245,6 +262,11 @@ function HeroView({ getAnalyser, playing, activeRun, hasPlayed, busy, onHear, on
                 Hear a bug, then its fix
               </button>
             </Magnetic>
+            <button type="button" id="open-workspace-hero" className="btn btn-big" onClick={onOpenWorkspace}>
+              <PanelsTopLeft size={20} aria-hidden="true" />
+              Open the workspace
+            </button>
+            <UploadButton testId="hero-file-input" className="btn btn-big" onFile={onFile} />
             <button type="button" className="btn btn-quiet btn-big" onClick={onLearn}>
               <ArrowDown size={20} aria-hidden="true" />
               See how it works

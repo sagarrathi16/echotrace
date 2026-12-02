@@ -4,7 +4,7 @@
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
 > **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
-> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
+> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, full-window workspace, deployed). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
 
 ---
 
@@ -34,7 +34,7 @@ When a program slows down, repeats wasted work, or gets stuck in an infinite loo
 
 ## Try the 3 Built-In "Acoustic Bug Hunts"
 
-Even if you just want to explore on day one, EchoTrace ships with three live interactive examples *(plus drag-and-drop for your own files—nothing is ever uploaded to a server)*:
+Open the site and press **Hear a bug, then its fix**, or press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** on the story page, or drop or paste one anywhere on it, and the workspace opens with that file analysed. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
 
 1. **Hunt 1 — The Slow Shopping Cart (`Run A vs. Run B`):** Compare a slow nested cart lookup against a fast indexed fix. *(Instant JS/TS browser runner, `< 100 ms`)*
 2. **Hunt 2 — The Runaway Spiral (Infinite Loop Safety):** Run Python code that repeats forever—watch EchoTrace catch it at 5,000 steps (`<= 2.5 s`) and shut it down cleanly without freezing your browser.

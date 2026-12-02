@@ -3,13 +3,13 @@
  * and reduced motion. The demo itself is covered by the AC-mapped suite.
  */
 import { expect, test } from '@playwright/test';
-import { PRESET, openApp, seriousAxeViolations, summary } from './helpers';
+import { PRESET, openApp, openLanding, seriousAxeViolations, summary, workspace } from './helpers';
 
 const SECTION_ORDER = ['what', 'who', 'how', 'try', 'keys', 'faq'];
 
 test.describe('Landing page structure', () => {
   test('tells the story in order, with one h1, no skipped heading levels, and the three landmarks', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     const outline = await page.evaluate(() => {
       const heads = [...document.querySelectorAll('h1, h2, h3')].filter((h) => h.closest('[role="dialog"]') === null);
       return {
@@ -30,7 +30,7 @@ test.describe('Landing page structure', () => {
   });
 
   test('the first Tab stop is the skip link, and the hero says what EchoTrace is in plain words', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
     const hero = page.locator('.hero');
@@ -40,14 +40,14 @@ test.describe('Landing page structure', () => {
   });
 
   test('nav links scroll to their section and move keyboard focus there', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'How it works' }).click();
     await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('how');
     await expect.poll(() => page.evaluate(() => document.getElementById('how')!.getBoundingClientRect().top), { timeout: 5000 }).toBeLessThan(200);
   });
 
   test('the key stats give assistive technology the final numbers', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     const text = (await page.locator('#keys .stats').textContent()) ?? '';
     for (const expected of ['5,000', '2,500 ms', '5 MB', '0 bytes']) expect(text).toContain(expected);
   });
@@ -55,7 +55,7 @@ test.describe('Landing page structure', () => {
 
 test.describe('Command palette (Ctrl+K)', () => {
   test('opens from the keyboard, filters, runs an action, and returns focus', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await page.keyboard.press('Control+k');
     const dialog = page.getByRole('dialog', { name: 'Search and actions' });
     await expect(dialog).toBeVisible();
@@ -66,11 +66,29 @@ test.describe('Command palette (Ctrl+K)', () => {
     await expect(dialog.getByRole('option')).toHaveCount(1);
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
+    // the choice is app state, so it is waiting in the workspace
+    await page.locator('#open-workspace-hero').click();
+    await expect(workspace(page)).toBeVisible();
     await expect(page.locator('#mute-toggle')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('can jump to a section and closes with Escape', async ({ page }) => {
+  test('"Open the workspace" is an action, and from inside the workspace a Go-to action closes it and scrolls the story page', async ({ page }) => {
     await openApp(page);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: 'Search and actions' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.type('faq');
+    await page.keyboard.press('Enter');
+    await expect(workspace(page)).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 5000 }).toBe('faq');
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('open the workspace');
+    await page.keyboard.press('Enter');
+    await expect(workspace(page)).toBeVisible();
+  });
+
+  test('can jump to a section and closes with Escape', async ({ page }) => {
+    await openLanding(page);
     await page.getByRole('button', { name: /Search and actions/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Search and actions' });
     await page.keyboard.type('faq');
@@ -87,21 +105,20 @@ test.describe('Command palette (Ctrl+K)', () => {
 
 test.describe('Hero and sound tiles run the real engine', () => {
   test('"Hear a bug, then its fix" plays a real A/B run and the headline widens with the audio level', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await page.locator('#hear-button').click();
-    await expect(page.getByTestId('diff-summary')).toBeVisible({ timeout: 20_000 });
 
     // --amp is the measured loudness of the analyser; it must rise above zero while the run plays.
     let peak = 0;
     let sawSlow = false;
     let sawFixed = false;
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + 40_000;
     while (Date.now() < deadline) {
       peak = Math.max(peak, Number(await page.evaluate(() => getComputedStyle(document.querySelector('.hero')!).getPropertyValue('--amp') || '0')));
       const caption = (await page.locator('.hero-caption').textContent()) ?? '';
       if (caption.includes('The slow version')) sawSlow = true;
       if (caption.includes('The fixed version')) sawFixed = true;
-      if (await page.locator('#play-button').isEnabled()) break;
+      if (caption.includes('That was a real run')) break;
       await page.waitForTimeout(50);
     }
     test.info().annotations.push({ type: 'hero-amp-peak', description: peak.toFixed(3) });
@@ -113,11 +130,12 @@ test.describe('Hero and sound tiles run the real engine', () => {
   });
 
   test('"Hear the climb" plays a chain of nested calls whose pitch rises with every level', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await page.getByRole('button', { name: 'Hear the climb' }).click();
-    await expect(page.locator('#preset-select')).toHaveValue(PRESET.deepCalls);
-    await expect(page.getByTestId('summary')).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 }); // playback finished
+    await expect.poll(() => page.evaluate(() => window.__echotrace?.lastSchedule?.cues.length ?? 0), { timeout: 20_000 }).toBeGreaterThan(0);
+    const total = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.length);
+    // playback finished when every cue has produced its cursor event
+    await expect.poll(() => page.evaluate(() => window.__echotrace!.cursorLog.length), { timeout: 40_000 }).toBe(total);
 
     const cues = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.map((c) => ({ depth: c.depth, hz: c.baseFrequencyHz, gain: c.gain })));
     const firstHzByDepth = new Map<number, number>();
@@ -131,30 +149,54 @@ test.describe('Hero and sound tiles run the real engine', () => {
     test.info().annotations.push({ type: 'climb-hz', description: depths.map((d) => `d${d}=${Math.round(firstHzByDepth.get(d)!)}`).join(' ') });
     // the sound really played: one cursor event per cue
     expect(await page.evaluate(() => window.__echotrace!.cursorLog.length)).toBe(cues.length);
+
+    // the same run is waiting in the workspace
+    await page.locator('#open-workspace-hero').click();
+    await expect(page.locator('#preset-select')).toHaveValue(PRESET.deepCalls);
+    await expect(page.getByTestId('summary')).toBeVisible();
   });
 
   test('the "Hear it" buttons run the matching bundled program for real and play it', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
+    // What the page played is read from the diagnostics hook; what it ran is checked in the workspace afterwards.
+    const played = async (): Promise<{ cues: number; hot: number; halt: boolean }> => {
+      await expect.poll(() => page.evaluate(() => window.__echotrace?.lastSchedule?.cues.length ?? 0), { timeout: 20_000 }).toBeGreaterThan(0);
+      const total = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.length);
+      await expect.poll(() => page.evaluate(() => window.__echotrace!.cursorLog.length), { timeout: 40_000 }).toBe(total);
+      return page.evaluate(() => {
+        const cues = window.__echotrace!.lastSchedule!.cues;
+        return { cues: cues.length, hot: cues.filter((c) => c.timbre === 'sawtooth' && !c.isHaltChime).length, halt: cues.some((c) => c.isHaltChime) };
+      });
+    };
+    const reset = () => page.evaluate(() => { window.__echotrace!.lastSchedule = null; });
+
     await page.getByRole('button', { name: 'Hear the slowdown' }).click();
-    await expect(page.getByTestId('summary')).toBeVisible({ timeout: 20_000 });
+    const slow = await played();
+    expect(slow.hot).toBeGreaterThan(0);
+    await page.locator('#open-workspace-hero').click();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1A);
     expect((await summary(page)).hotspots).toBeGreaterThan(0);
-    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Close workspace' }).click();
+    await expect(workspace(page)).toBeHidden();
 
+    await reset();
     await page.getByRole('button', { name: 'Hear healthy code' }).click();
-    await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1B);
-    await expect.poll(async () => (await summary(page)).hotspots, { timeout: 20_000 }).toBe(0);
-    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    const healthy = await played();
+    expect(healthy.hot).toBe(0);
 
+    await reset();
     await page.getByRole('button', { name: 'Hear it stop' }).click();
-    await expect(page.getByTestId('limit-banner')).toBeVisible({ timeout: 20_000 });
+    const stop = await played();
+    expect(stop.halt).toBe(true);
+    await page.locator('#open-workspace-hero').click();
+    await expect(page.getByTestId('limit-banner')).toBeVisible();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.stressLoop);
   });
 });
 
 test.describe('FAQ and the demo legend', () => {
   test('answers open one at a time and are keyboard operable, with no axe violations', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     const first = page.getByRole('button', { name: 'Is my code sent anywhere?' });
     const second = page.getByRole('button', { name: 'Do I need to install anything?' });
     await first.focus();
@@ -194,14 +236,13 @@ test.describe('Reduced motion', () => {
   test('stops every ambient animation and shows the hero as a still picture', async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
-    await openApp(page);
+    await openLanding(page);
     const running = await page.evaluate(() => {
       const names = (sel: string): string[] => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).animationName);
       return {
         wave: names('.wave svg'),
         title: names('.hero-title'),
         marquee: names('.marquee-inner'),
-        beam: names('.console::after'),
         anyRunning: document.getAnimations().filter((a) => a.playState === 'running').length,
       };
     });
@@ -213,7 +254,7 @@ test.describe('Reduced motion', () => {
 
 test.describe('Accessibility of the whole story page', () => {
   test('every section has 0 critical or serious axe violations at desktop and phone width', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     expect(await seriousAxeViolations(page, 'desktop')).toEqual([]);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await seriousAxeViolations(page, 'phone')).toEqual([]);
@@ -221,30 +262,9 @@ test.describe('Accessibility of the whole story page', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('the light sliding along the console edge ends inside the console, so it can never widen the page', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page);
-    // A paused compositor animation does not change scrollWidth, so check the geometry itself:
-    // the light's right edge at the END of its travel must not pass the console's right edge.
-    const geo = await page.evaluate(() => {
-      const consoleEl = document.querySelector('.console')!;
-      const anim = document.getAnimations().find((a) => (a as CSSAnimation).animationName === 'beam-run');
-      if (!anim) throw new Error('the beam-run animation is not running');
-      const keyframes = (anim.effect as KeyframeEffect).getKeyframes();
-      const end = /translate(?:X)?\(([-\d.]+)%/.exec(String(keyframes[keyframes.length - 1]!.transform));
-      if (!end) throw new Error('beam-run has no translateX end keyframe');
-      const light = getComputedStyle(consoleEl, '::after');
-      const width = parseFloat(light.width);
-      const left = parseFloat(light.left);
-      const box = consoleEl.getBoundingClientRect();
-      return { lightRight: box.left + left + width + (Number(end[1]) / 100) * width, consoleRight: box.right, travelPct: Number(end[1]) };
-    });
-    test.info().annotations.push({ type: 'beam-geometry', description: JSON.stringify(geo) });
-    expect(geo.lightRight, `the light ends at ${geo.lightRight.toFixed(0)}px, past the console edge at ${geo.consoleRight.toFixed(0)}px`).toBeLessThanOrEqual(geo.consoleRight);
-  });
   test('the phone menu opens, lists every section, and its links work from the keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openApp(page);
+    await openLanding(page);
     const menu = page.getByRole('button', { name: 'Open menu' });
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await menu.click();

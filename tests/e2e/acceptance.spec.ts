@@ -15,6 +15,7 @@ import {
   choosePreset,
   cpuProfileText,
   openApp,
+  openLanding,
   pyodideState,
   readRows,
   restarts,
@@ -24,6 +25,7 @@ import {
   spectrumPixels,
   summary,
   trackExternalRequests,
+  workspace,
 } from './helpers';
 
 const grid = (page: Page) => page.getByTestId('trace-treegrid');
@@ -72,7 +74,7 @@ function expectTreegridInvariants(rows: readonly GridRow[]): void {
 test.describe('AC-001 cold load and async warm-up', () => {
   test('AC-001: fresh-context load paints in < 2.0 s, Hunt 1 traces in < 100 ms while Pyodide warms, then Ready', async ({ page }) => {
     // Every Playwright test gets a brand-new browser context (no cache, cookies or storage), i.e. an incognito load.
-    await openApp(page, false);
+    await openLanding(page, false);
     const fcp = await page.evaluate(
       () =>
         new Promise<number>((resolve, reject) => {
@@ -94,6 +96,9 @@ test.describe('AC-001 cold load and async warm-up', () => {
 
     // Pyodide is still warming in the background; the JS/TS trace must not wait for it.
     await expect(page.getByTestId('pyodide-pill')).toHaveAttribute('data-state', 'warming');
+    await page.locator('#open-workspace-hero').click();
+    await expect(workspace(page)).toBeVisible();
+    await expect(page.getByTestId('pyodide-pill')).toHaveCount(1); // one status pill: it moves into the workspace toolbar
     await expect(page.locator('#run-button')).toBeEnabled();
     await runTrace(page);
     const workerMs = Number(await page.getByTestId('run-status').getAttribute('data-worker-ms'));
@@ -906,7 +911,7 @@ test.describe('AC-020 Export Kiro bugfix.md', () => {
 
 test.describe('AC-009 axe-core: 0 critical or serious violations in 5 states', () => {
   test('AC-009 state 1/5: initial landing', async ({ page }) => {
-    await openApp(page);
+    await openLanding(page);
     await settleAnimations(page);
     expect(await seriousAxeViolations(page, 'landing')).toEqual([]);
   });
