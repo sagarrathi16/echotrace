@@ -17,10 +17,18 @@
     "build:packages": "npm run build --workspace=@echotrace/core --if-present && npm run build --workspace=@echotrace/mcp --if-present",
     "build": "npm run build:packages && npm run build --workspace=apps/web --if-present",
     "dev": "npm run dev --workspace=apps/web",
+    "pretest": "npm run build:packages",
     "test": "vitest run",
     "test:pbt": "vitest run packages/core/test",
     "test:e2e": "playwright test",
     "preverify:kiro": "npm run build:packages",
     "verify:kiro": "node scripts/verify-kiro.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "fast-check": "4.11.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }

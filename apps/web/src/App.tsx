@@ -1,0 +1,525 @@
+import type { CallTreeNode, SonificationCue, SonificationSchedule, TraceAnalysisResult, TraceDiffResult } from '@echotrace/core';
+import {
+  HUNT1_RUN_A_SOURCE,
+  HUNT1_RUN_B_SOURCE,
+  HUNT2_PYTHON_SPIRAL_SOURCE,
+  TS_HEALTHY_SOURCE,
+  diffTraces,
+  flattenTree,
+  scheduleDiffPlayback,
+  sonifyAnalysis,
+} from '@echotrace/core';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SpeechQueue } from './audio/speech-queue';
+import { AudioEngine } from './audio/webaudio-engine';
+import { CodeEditorPane } from './components/CodeEditorPane';
+import { EyesFreeCurtain } from './components/EyesFreeCurtain';
+import type { TranscriptEntry } from './components/LiveTranscript';
+import { LiveTranscript } from './components/LiveTranscript';
+import { PyodideStatusPill } from './components/PyodideStatusPill';
+import { TraceTreeGrid } from './components/TraceTreeGrid';
+import { VisualSonarCanvas } from './components/VisualSonarCanvas';
+import type { EchoTraceDiagnostics } from './diagnostics';
+import { diagnosticsEnabled, installDiagnostics } from './diagnostics';
+import type { PyodideState, RunLanguage } from './workers/protocol';
+import { RunFailure } from './workers/protocol';
+import { createTracerPool } from './workers/worker-manager';
+
+interface RunView {
+  label: string;
+  language: RunLanguage;
+  source: string;
+  analysis: TraceAnalysisResult;
+  schedule: SonificationSchedule;
+  wallMs: number;
+  workerMs: number | null;
+  watchdog: boolean;
+  error: string | null;
+}
+
+interface Preset {
+  id: string;
+  label: string;
+  language: RunLanguage;
+  source: string;
+}
+
+const PRESETS: Preset[] = [
+  { id: 'hunt1-a', label: 'Hunt 1: JS N+1 cart lookup (Run A)', language: 'javascript', source: HUNT1_RUN_A_SOURCE },
+  { id: 'hunt1-b', label: 'Hunt 1: patched Map lookup (Run B)', language: 'javascript', source: HUNT1_RUN_B_SOURCE },
+  { id: 'hunt2', label: 'Hunt 2: Python sys.settrace infinite spiral', language: 'python', source: HUNT2_PYTHON_SPIRAL_SOURCE },
+  { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE },
+  { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n' },
+  {
+    id: 'stress-regex',
+    label: 'Stress: native regex (watchdog kills the Worker)',
+    language: 'javascript',
+    source: "/(a+)+$/.test('a'.repeat(40) + 'b');\n",
+  },
+];
+
+function parentsWithChildren(roots: readonly CallTreeNode[]): Set<string> {
+  const ids = new Set<string>();
+  for (const n of flattenTree(roots)) if (n.children.length > 0) ids.add(n.id);
+  return ids;
+}
+
+function culpritOf(analysis: TraceAnalysisResult): CallTreeNode | null {
+  const all = flattenTree(analysis.rootNodes);
+  const limit = all.find((n) => n.limitExceeded);
+  if (limit) return limit;
+  const thrown = all.find((n) => n.exception !== null);
+  if (thrown) return thrown;
+  return [...analysis.hotspotFrames].sort((a, b) => b.loopTicks - a.loopTicks || b.totalSteps - a.totalSteps)[0] ?? null;
+}
+
+function describeNode(n: CallTreeNode): string {
+  const status = n.limitExceeded ? 'TraceLimitExceeded' : n.exception !== null ? `exception ${n.exception}` : n.isHotspot ? 'hotspot' : 'healthy';
+  return `${n.name}, line ${n.line}, ${n.selfSteps} steps, ${n.loopTicks} loop ticks, ${status}`;
+}
+
+const isTypingTarget = (t: EventTarget | null): boolean =>
+  t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+
+export default function App() {
+  const [pool] = useState(() => createTracerPool());
+  const [engine] = useState(() => new AudioEngine());
+  const diagRef = useRef<EchoTraceDiagnostics | null>(null);
+
+  const [presetId, setPresetId] = useState('hunt1-a');
+  const [language, setLanguage] = useState<RunLanguage>('javascript');
+  const [source, setSource] = useState(HUNT1_RUN_A_SOURCE);
+  const [shown, setShown] = useState<RunView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [diff, setDiff] = useState<TraceDiffResult | null>(null);
+  const [restarts, setRestarts] = useState(0);
+  const [py, setPy] = useState<{ state: PyodideState; detail?: string | undefined }>({ state: 'warming' });
+
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeLine, setActiveLine] = useState<number | null>(null);
+  const [activeCue, setActiveCue] = useState<SonificationCue | null>(null);
+
+  const [eyesFree, setEyesFree] = useState(false);
+  const [speechOn, setSpeechOn] = useState(false);
+  const [muteAll, setMuteAll] = useState(false);
+
+  const [announcement, setAnnouncement] = useState('');
+  const [entries, setEntries] = useState<TranscriptEntry[]>([]);
+  const entryId = useRef(0);
+  const compareRef = useRef<{ A: RunView; B: RunView } | null>(null);
+  const currentRunRef = useRef<'A' | 'B' | null>(null);
+  const shownRef = useRef<RunView | null>(null);
+  shownRef.current = shown;
+
+  const speech = useMemo(
+    () =>
+      new SpeechQueue({
+        synth: typeof window !== 'undefined' ? window.speechSynthesis : undefined,
+        onAnnounce: (text) => {
+          setAnnouncement(text);
+          setEntries((prev) => [...prev.slice(-199), { id: ++entryId.current, time: new Date().toLocaleTimeString(), text }]);
+        },
+      }),
+    [],
+  );
+
+  // Pyodide status + warm-up (never blocks the UI thread).
+  useEffect(() => {
+    const off = pool.python.onStatus((state, detail) => setPy({ state, detail }));
+    pool.python.warm();
+    if (diagnosticsEnabled()) diagRef.current = installDiagnostics();
+    return () => {
+      off();
+      speech.dispose();
+      engine.dispose();
+      pool.dispose();
+    };
+  }, [pool, engine, speech]);
+
+  const nodeIndex = useMemo(() => {
+    const m = new Map<string, CallTreeNode>();
+    if (shown) for (const n of flattenTree(shown.analysis.rootNodes)) m.set(n.id, n);
+    return m;
+  }, [shown]);
+
+  const revealNode = useCallback(
+    (id: string) => {
+      setExpanded((prev) => {
+        let next: Set<string> | null = null;
+        let cursor = nodeIndex.get(id)?.parentId ?? null;
+        while (cursor) {
+          if (!prev.has(cursor)) (next ??= new Set(prev)).add(cursor);
+          cursor = nodeIndex.get(cursor)?.parentId ?? null;
+        }
+        return next ?? prev;
+      });
+    },
+    [nodeIndex],
+  );
+
+  // Highlight commit measurement (e2e diagnostics only).
+  useLayoutEffect(() => {
+    const diag = diagRef.current;
+    if (!diag || activeLine === null || !playing) return;
+    const last = diag.cursorLog[diag.cursorLog.length - 1];
+    if (last && last.commitLagMs === null) {
+      const cueOffset = activeCue?.offsetMs ?? 0;
+      last.commitLagMs = Math.max(0, engine.elapsedMs() - cueOffset);
+    }
+  }, [activeLine, activeCue, playing, engine]);
+
+  const adopt = useCallback((view: RunView) => {
+    setShown(view);
+    const ids = flattenTree(view.analysis.rootNodes).length > 400 ? new Set<string>() : parentsWithChildren(view.analysis.rootNodes);
+    setExpanded(ids);
+    setActiveId(view.analysis.rootNodes[0]?.id ?? null);
+    setActiveLine(null);
+    setActiveCue(null);
+  }, []);
+
+  const execute = useCallback(
+    async (label: string, lang: RunLanguage, code: string): Promise<RunView> => {
+      const outcome = lang === 'python' ? await pool.python.run('python', code) : await pool.js.run(lang, code);
+      setRestarts(pool.js.restartCount + pool.python.restartCount);
+      return {
+        label,
+        language: lang,
+        source: code,
+        analysis: outcome.analysis,
+        schedule: sonifyAnalysis(outcome.analysis),
+        wallMs: outcome.wallMs,
+        workerMs: outcome.workerMs,
+        watchdog: outcome.watchdogTriggered,
+        error: outcome.error,
+      };
+    },
+    [pool],
+  );
+
+  const stop = useCallback(() => {
+    engine.stop();
+    setPlaying(false);
+    currentRunRef.current = null;
+  }, [engine]);
+
+  const onRun = useCallback(async () => {
+    stop();
+    setBusy(true);
+    setRunError(null);
+    setDiff(null);
+    compareRef.current = null;
+    try {
+      const view = await execute('Run', language, source);
+      adopt(view);
+      speech.push(view.analysis.diagnosticSummary);
+    } catch (err) {
+      const message = err instanceof RunFailure ? (err.line ? `${err.message} (line ${err.line})` : err.message) : String(err);
+      setRunError(message);
+      speech.push(`Run failed: ${message}`);
+    } finally {
+      setBusy(false);
+      setRestarts(pool.js.restartCount + pool.python.restartCount);
+    }
+  }, [adopt, execute, language, pool, source, speech, stop]);
+
+  const handleCue = useCallback(
+    ({ cue, lagMs }: { cue: SonificationCue; lagMs: number }) => {
+      if (cue.run && cue.run !== currentRunRef.current && compareRef.current) {
+        currentRunRef.current = cue.run;
+        const view = compareRef.current[cue.run];
+        setShown(view);
+        setSource(view.source);
+        setExpanded(parentsWithChildren(view.analysis.rootNodes));
+      }
+      diagRef.current?.cursorLog.push({
+        line: cue.line,
+        nodeId: cue.nodeId,
+        run: cue.run ?? null,
+        emitLagMs: lagMs,
+        commitLagMs: null,
+      });
+      setActiveCue(cue);
+      setActiveLine(cue.line);
+      setActiveId(cue.nodeId);
+      // Anomaly-first: only hotspots and halts reach the live region during playback.
+      if (cue.timbre === 'sawtooth') speech.push(cue.caption);
+    },
+    [speech],
+  );
+
+  // Ensure the cue's row is visible whenever playback moves the active node.
+  useEffect(() => {
+    if (playing && activeId) revealNode(activeId);
+  }, [playing, activeId, revealNode]);
+
+  const startPlayback = useCallback(
+    async (schedule: SonificationSchedule) => {
+      if (diagRef.current) diagRef.current.lastSchedule = schedule;
+      diagRef.current?.cursorLog.splice(0);
+      setPlaying(true);
+      await engine.play(schedule, {
+        onCue: handleCue,
+        onEnd: () => {
+          setPlaying(false);
+          currentRunRef.current = null;
+        },
+      });
+    },
+    [engine, handleCue],
+  );
+
+  const onPlay = useCallback(async () => {
+    if (!shown) return;
+    currentRunRef.current = null;
+    await startPlayback(shown.schedule);
+  }, [shown, startPlayback]);
+
+  const onCompare = useCallback(async () => {
+    stop();
+    setBusy(true);
+    setRunError(null);
+    try {
+      const a = await execute('Run A', 'javascript', HUNT1_RUN_A_SOURCE);
+      const b = await execute('Run B', 'javascript', HUNT1_RUN_B_SOURCE);
+      compareRef.current = { A: a, B: b };
+      const d = diffTraces(a.analysis, b.analysis);
+      setDiff(d);
+      setLanguage('javascript');
+      setSource(HUNT1_RUN_A_SOURCE);
+      adopt(a);
+      speech.push(`Run A versus Run B. ${d.summary}`);
+      currentRunRef.current = 'A';
+      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [adopt, execute, speech, startPlayback, stop]);
+
+  const onPreset = (id: string): void => {
+    const p = PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    stop();
+    setPresetId(id);
+    setLanguage(p.language);
+    setSource(p.source);
+  };
+
+  const culprit = useMemo(() => (shown ? culpritOf(shown.analysis) : null), [shown]);
+
+  const toggleEyesFree = useCallback(() => {
+    setEyesFree((prev) => {
+      const next = !prev;
+      if (!next && culprit) {
+        setActiveLine(culprit.line);
+        speech.push(`Source revealed. Culprit: ${describeNode(culprit)}`);
+      } else if (next) {
+        speech.push('Eyes-Free Challenge Mode on. Source hidden.');
+      }
+      return next;
+    });
+  }, [culprit, speech]);
+
+  const toggleSpeech = useCallback(() => {
+    setSpeechOn((prev) => {
+      speech.setSpeechEnabled(!prev);
+      return !prev;
+    });
+  }, [speech]);
+
+  const toggleMute = useCallback(() => {
+    setMuteAll((prev) => {
+      engine.setMuted(!prev);
+      speech.setMuteAll(!prev);
+      return !prev;
+    });
+  }, [engine, speech]);
+
+  // Global shortcuts: B, S, M (ignored while typing in the editor).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'b') {
+        e.preventDefault();
+        toggleEyesFree();
+      } else if (k === 's') {
+        e.preventDefault();
+        toggleSpeech();
+      } else if (k === 'm') {
+        e.preventDefault();
+        toggleMute();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleEyesFree, toggleSpeech, toggleMute]);
+
+  const onActiveChange = useCallback(
+    (id: string, via: 'keyboard' | 'pointer') => {
+      const node = nodeIndex.get(id);
+      setActiveId(id);
+      if (!node) return;
+      setActiveLine(node.line);
+      speech.push(describeNode(node));
+      if (via === 'keyboard' && !playing && shownRef.current) {
+        const cue = shownRef.current.schedule.cues.find((c) => c.nodeId === id);
+        if (cue) void engine.playCue(cue);
+      }
+    },
+    [engine, nodeIndex, playing, speech],
+  );
+
+  const onToggle = useCallback((id: string, open: boolean) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const onActivate = useCallback(
+    (id: string) => {
+      const cue = shownRef.current?.schedule.cues.find((c) => c.nodeId === id);
+      if (cue) void engine.playCue(cue);
+    },
+    [engine],
+  );
+
+  const analysis = shown?.analysis ?? null;
+  const activeNode = activeId ? nodeIndex.get(activeId) : undefined;
+  const sonarLabel = activeNode
+    ? `Radial echolocation sonar. Active frame ${activeNode.name} at depth ${activeNode.depth}${activeNode.isHotspot ? ', hotspot' : ''}.`
+    : 'Radial echolocation sonar. No active frame.';
+
+  return (
+    <>
+      <a className="skip-link" href="#trace-tree">
+        Skip to trace tree
+      </a>
+      <header className="app-header">
+        <h1>EchoTrace: Acoustic Code Sonar</h1>
+        <PyodideStatusPill state={py.state} detail={py.detail} />
+      </header>
+
+      <main>
+        <section className="panel controls" aria-label="Trace controls">
+          <div className="row">
+            <div className="field">
+              <label htmlFor="preset-select">Acoustic Bug Hunt</label>
+              <select id="preset-select" value={presetId} onChange={(e) => onPreset(e.target.value)}>
+                {PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="language-select">Language</label>
+              <select id="language-select" value={language} onChange={(e) => setLanguage(e.target.value as RunLanguage)}>
+                <option value="javascript">JavaScript</option>
+                <option value="typescript">TypeScript</option>
+                <option value="python" disabled={py.state === 'offline'}>
+                  {py.state === 'offline' ? 'Python (offline)' : 'Python'}
+                </option>
+              </select>
+            </div>
+          </div>
+          <div className="row">
+            <button type="button" id="run-button" className="btn btn-primary" onClick={() => void onRun()} disabled={busy}>
+              {busy ? 'Tracing…' : 'Run trace'}
+            </button>
+            <button type="button" id="play-button" className="btn" onClick={() => void onPlay()} disabled={!shown || playing}>
+              Play sound
+            </button>
+            <button type="button" id="stop-button" className="btn" onClick={stop} disabled={!playing}>
+              Stop
+            </button>
+            <button type="button" id="compare-button" className="btn" onClick={() => void onCompare()} disabled={busy}>
+              Compare Run A vs Run B
+            </button>
+          </div>
+          <div className="row">
+            <button type="button" id="eyes-free-toggle" className="btn" aria-pressed={eyesFree} onClick={toggleEyesFree}>
+              Eyes-Free Challenge Mode (B)
+            </button>
+            <button type="button" id="speech-toggle" className="btn" aria-pressed={speechOn} onClick={toggleSpeech}>
+              {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
+            </button>
+            <button type="button" id="mute-toggle" className="btn" aria-pressed={muteAll} onClick={toggleMute}>
+              Mute All Audio (M)
+            </button>
+          </div>
+        </section>
+
+        <div className="grid">
+          <CodeEditorPane
+            source={source}
+            onChange={setSource}
+            activeLine={activeLine}
+            veiled={eyesFree}
+          >
+            {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
+          </CodeEditorPane>
+
+          <section className="panel" aria-labelledby="sonar-heading">
+            <h2 id="sonar-heading">Radial sonar</h2>
+            <VisualSonarCanvas
+              analyser={engine.analyser}
+              maxDepth={analysis?.maxDepth ?? 1}
+              activeDepth={activeNode?.depth ?? null}
+              activeNodeId={activeId}
+              activeIsHotspot={activeNode?.isHotspot ?? false}
+              label={sonarLabel}
+            />
+          </section>
+        </div>
+
+        <section className="panel" aria-labelledby="results-heading">
+          <h2 id="results-heading">Trace results</h2>
+          <p data-testid="run-status" data-worker-ms={shown?.workerMs ?? ''} data-wall-ms={shown ? Math.round(shown.wallMs) : ''} data-watchdog={shown?.watchdog ? 'true' : 'false'}>
+            {busy ? 'Tracing…' : shown ? `${shown.label}: ${shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.` : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
+          </p>
+          {analysis && (
+            <p data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
+              {analysis.diagnosticSummary}
+            </p>
+          )}
+          {analysis?.haltedByLimit && (
+            <p className="banner" data-testid="limit-banner">
+              TraceLimitExceeded: execution was halted by the circuit breaker (maxSteps 5000, timeoutMs 2500).
+            </p>
+          )}
+          {shown?.error && <p data-testid="user-error">User code error: {shown.error}</p>}
+          {runError && <p className="banner" data-testid="run-error">Run failed: {runError}</p>}
+          {diff && <p data-testid="diff-summary">Run A vs Run B: {diff.summary}</p>}
+          <p className="muted" data-testid="restart-count" data-restarts={restarts}>
+            Circuit breaker restarts: {restarts}
+          </p>
+          {analysis ? (
+            <TraceTreeGrid
+              roots={analysis.rootNodes}
+              expandedIds={expanded}
+              activeId={activeId}
+              onActiveChange={onActiveChange}
+              onToggle={onToggle}
+              onActivate={onActivate}
+            />
+          ) : (
+            <p id="trace-tree" className="muted" tabIndex={-1}>
+              The call tree appears here after you run a trace.
+            </p>
+          )}
+        </section>
+
+        <LiveTranscript announcement={announcement} entries={entries} />
+      </main>
+    </>
+  );
+}

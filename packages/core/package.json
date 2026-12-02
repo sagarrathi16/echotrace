@@ -2,10 +2,26 @@
   "name": "@echotrace/core",
   "version": "1.0.0",
   "private": true,
+  "description": "Zero-DOM deterministic EchoTrace core: AST instrumentor, importers, analyzer, sonifier, diff, bugfix spec, ARIA validator.",
+  "license": "MIT",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "acorn": "8.19.0",
+    "acorn-walk": "8.3.5",
+    "typescript": "6.0.3"
   }
 }

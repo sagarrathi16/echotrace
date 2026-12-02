@@ -32,3 +32,94 @@
 
 ### 3. Kiro Crew & `trace-sonifier` MCP Loop
 - *(Log concrete runs of `trace-profiler`, `audio-composer`, `aria-navigator` and MCP `inspect_trace` -> `export_bugfix_spec` -> `compare_traces` showing measurable delta reduction.)*
+
+---
+
+## Wave 0 Evidence: FALSIFY-00..04 (`2026-12-02`, 10:13-11:11 IST, Windows / PowerShell, Node v26.13.1, npm 11.20.0)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 0 (FALSIFY-00..04)`. Every number below was measured in this session; nothing is estimated.
+
+| Date & Time (IST) | Kiro Mode & Model | Wave / Task | Key Output / Finding | Status |
+|---|---|---|---|---|
+| 2026-12-02 10:13-11:11 | Kiro IDE Autopilot (Claude Sonnet 5.5) | Wave 0 (FALSIFY-00..04) | Vertical slice proven end to end: AST Worker, `.cpuprofile`, live Pyodide, WebAudio + Radial Sonar + lockstep cursor, `role="treegrid"` + Eyes-Free (`B`), 5-tool stdio MCP. 59 Vitest + 25 Playwright tests green. | Verified |
+
+### Gate commands and results
+
+| Command | Result |
+|---|---|
+| `npm install --save-exact --ignore-scripts ...` (per workspace), `npx playwright install chromium` | OK (Chromium headless shell `chromium_headless_shell-1255`). `--ignore-scripts` was required on the first install because root `prepare` runs `tsc` before any `src/` exists (TS18003). |
+| `git check-ignore .kiro` | exit `1` (`.kiro/` is tracked, not ignored) |
+| `npm run build:packages` | exit `0` |
+| `npm test` (`pretest` rebuilds packages, then `vitest run`) | exit `0`: 8 files, **59 tests passed** (core 3 files / 32 tests, mcp 1 file / 16 tests, web 4 files / 11 tests) |
+| `npm run verify:kiro -- --offline-fallback` | exit `0`: `[verify-kiro PASS] ... (OFFLINE_FALLBACK)`, including the live `@echotrace/core` dist probes (`baseFrequencyHz`, healthy `sine` gain `<= 0.12`, numeric `cue.line`, 3-block `generateBugfixSpec`) |
+| `node scripts/verify-kiro.mjs --test-negative-fixture` | exit `2` (as required) |
+| `node scripts/verify-kiro.mjs --stop-gate --test-negative-fixture` | exit `0` with STDOUT `{"decision":"block","reason":"..."}` |
+| `node scripts/verify-kiro.mjs --session-start` | exit `0`, prints the SessionStart banner |
+| `npx playwright test` (webServer builds packages + web, serves `vite preview` on `127.0.0.1:4173`) | exit `0`: **25 passed, 0 failed, 0 skipped, 0 flaky** in 2.2 min |
+
+### Measured metrics (Playwright, headless Chromium 159, production bundle)
+
+| Claim | Measured |
+|---|---|
+| JS AST Worker, Hunt 1 Run A, cold first run | **22.4 ms** in-Worker (`< 100 ms` required) |
+| TypeScript (lazy `typescript` chunk) | cold **673.9 ms** (one-time chunk load), warm **12.1 ms** |
+| `while(true)` | halted at `maxSteps`, `totalEvents <= 5000`, `TraceLimitExceeded` frame, 0 Worker restarts |
+| Watchdog (uninstrumented regex `/(a+)+$/`) | killed + respawned; click-to-result **2913 ms** (2500 ms watchdog + terminate/respawn + UI), restart count `1`, next run works |
+| Network isolation, JS Worker | 12 escape attempts (`fetch`, XHR, WebSocket, EventSource, `importScripts`, `navigator.sendBeacon`, `Function('return fetch')()`, `Function('return this')`, `(()=>{}).constructor`, nested `Worker`, `postMessage`, global `postMessage`) all `blocked`; **0** outbound requests |
+| Pyodide (live, jsDelivr `v314.0.8` ESM) | pill reached `Ready`; timebox started 10:32:54 IST, live spike green by about 10:57 IST (**about 25 of 90 min used**) |
+| Python `def loop(n): return loop(n+1); loop(0)` | halted by the tracer at **997 steps** (CPython `RecursionError` fires before 5000 steps, mapped to a terminal `TraceLimitExceeded` frame at depth 997), 190 ms wall |
+| Python `while True: pass`, and `except Exception` loop | halted at `<= 5000` steps in `< 2500 ms`; `except Exception` cannot swallow the halt (`EchoTraceLimitError` derives from `BaseException`) |
+| Python import blocking | `urllib.request`, `http.client`, `socket`, `js`, `pyodide_js`, `pyodide.http` blocked via both `import` and `importlib.import_module`; **0** outbound requests after Run |
+| Python watchdog (`sum(range(10**10))`, no trace events) | terminated + respawned, restart count `1`, Pyodide re-warmed to `Ready`, next run works |
+| CDN unreachable (route aborted) | pill `Python Engine: Offline`, Python option disabled, JS/TS tracing 100% live |
+| Rendered levels (OfflineAudioContext, mono downmix) | healthy peak **0.024** (`<= 0.12`), hotspot peak **0.217** (rms 0.022 vs 0.0026 healthy), halt chime peak **0.274**; panning is additive (mono peak `> 0.8 x` per-channel peak) |
+| Cursor lockstep (audio clock) | emit lag `<= 6.3 ms`, DOM-commit lag `<= 6.3 ms` over 8 cues (limit `32 ms`); active line, sonar sector and `aria-activedescendant` row all changed during playback |
+| A/B diff | Run A, then **300 ms** gap (`300 <= gap < 340` asserted), then Run B; editor switches to Run B source; summary shows `hotspots N -> 0` |
+| Sonar | spectrum bars driven by `AnalyserNode`: 0 pixels idle, `> 20` during playback, 0 while Mute All (`M`) |
+| 20 rapid steps (20 keydowns, 100 ms apart, 2157 ms) | **2** polite live-region updates (limit 2), final text matches the last row, spacing `>= 170 ms` |
+| Speech | `speechSynthesis.speak` called **0** times by default; after opt-in (`S`) every `speak` is preceded by `cancel`; `M` stops speech |
+| axe (`@axe-core/playwright`, wcag2a/2aa/21a/21aa/22aa + best-practice) | **0** critical/serious in 5 states: landing, active trace, Eyes-Free (`B`), `TraceLimitExceeded`, `S`+`M` muted |
+| `prefers-reduced-motion` | sonar redraws at `<= 4 Hz` (4..10 canvas clears in 2 s), no sweep |
+| MCP `trace-sonifier` (spawned `dist/index.js`) | `initialize` returns `protocolVersion`/`capabilities`/`serverInfo`; **0 stdout bytes** after `notifications/initialized` and another notification; `tools/list` = 5 tools with `type: "object"` schemas; all 5 tools return real results; oversize / `maxSteps 5001` / `timeoutMs 2501` / syntax error / `python` / `stacklog` return `isError: true`; garbage line gets `-32700` and the server stays up |
+
+### Defects and findings caught while building (all fixed unless noted)
+
+1. **`typescript@7` has no JS API.** `latest` is the native Go port and `transpileModule` is `undefined`. Pinned `typescript@6.0.3` (exact) in root and `@echotrace/core`. (Wave 1 note: revisit when a TS 7 JS API ships.)
+2. **TS re-printing shifts line numbers** (blank lines dropped, `for` bodies reflowed), which would break `cue.line`. Fixed with a TS source map (`sourceMap: true`) and a small VLQ decoder (`decodeLineMap`); tested (`total` at line 5, `add` at line 1, loop tick at line 7). This resolves risk 8 from the plan, which no longer needs to wait for T1.1.
+3. **Empty-block instrumentation bug** (`() => {}`): the open and close edits landed on the same offset and sorted wrongly, producing `SyntaxError: Unexpected token 'catch'`. Caught by the Playwright hostile-code test, fixed with edit groups, regression test added.
+4. **Deep recursion overflowed structured clone** (`Maximum call stack size exceeded` on `postMessage` of a ~1000-deep nested tree) and `JSON.stringify` (5000-deep in the MCP). Fixes: Workers now post the flat `events` array and the main thread rebuilds the tree with `analyzeEvents`; the nested tree is capped at `MAX_TREE_DEPTH = 256` with deeper frames folded into the capped ancestor (`elidedFrames`), while `maxDepth` still reports the true peak. Tests in core, MCP and e2e.
+5. **Python `RecursionError` path recorded no terminal frame**: CPython raises it while calling the trace function, which disables tracing before an `exception` event arrives, so the run looked healthy (`Traced 997 steps ... No hotspots`). Fixed by recording the `limit` event in the `except RecursionError` branch from the last known frame.
+6. **Cross-realm error de-duplication** in the vm sandbox: the same error was recorded on both the inner frame and `<main>`. `Tracer.thr` now de-duplicates by identity or by detail until the next enter/tick.
+7. **MCP union schemas** serialized to a bare `anyOf` (no top-level `type`). `tools/list` now adds `type: "object"` for MCP client compatibility.
+8. **Watchdog test needs events that produce no trace events**: instrumented loops halt at 5000 steps first, so the proof uses native work (regex backtracking, `sum(range(10**10))`) instead of a test-only hook.
+9. **Network assertion too broad**: the first run counted Pyodide's legitimate warm-up downloads. The test now waits for the pill to settle, then measures only requests made after Run.
+10. **Keyboard-burst test clamped at the last row** (Hunt 1 Run A only has 8 visible rows), so some keystrokes produced no announcement and the debounce window expired mid-burst. The burst now alternates Down/Up so every keystroke moves a row.
+
+### Decisions, deviations and residual risks (honest list)
+
+- **Tree rewriting** uses text splicing at Acorn node offsets (no code generator, line numbers preserved) instead of the `estree-walker` printing approach named in `architecture.md`.
+- **Hotspot threshold** uses `loopTicks >= 8` (architecture doc) although `AGENTS.md`/skills say `> 8`; worth reconciling in Wave 1.
+- **Python recursion halts at about 997 steps**, not 5000, because CPython's recursion limit comes first. The `maxSteps`/`timeoutMs` guard is still verified by `while True: pass` and the `except Exception` loop.
+- **Residual JS Worker risk:** `import()` is rejected statically, but an obfuscated `Function('return import(...)')` is not blocked; a CSP header (`script-src` without remote hosts for the JS Worker) is the real fix and belongs in Wave 4 deployment.
+- **MCP sandbox** is `node:vm` with `codeGeneration: {strings: false}` and primitive-only host bridge (a probe confirmed `this.constructor.constructor('return process')()` and `__et.enter.constructor(...)` are blocked). It is not an OS-level sandbox, so it is meant for the user's own code.
+- **Deferred as agreed:** `python` and `stacklog` MCP languages return explicit `isError: true`; Chrome Trace JSON import returns a clear `ProfileParseError` (T1.1/T2.1).
+- **Audio not yet auditioned on real hardware:** healthy-pluck peak is `0.024` (soft by design). Mono laptop-speaker legibility and the `ffmpeg -ac 1` check are still a Wave 4 manual step; Wave 0 only proves levels and structure in an `OfflineAudioContext`.
+- **Diagnostics hook:** `window.__echotrace` (cursor log, offline render) exists only when the URL has `?e2e=1`; it only measures the real engine, it does not change behaviour.
+- **Playwright runs headless Chromium (no real audio device)**; cursor lag is measured against the `AudioContext` clock, which advanced normally in this environment.
+- **Unrelated working-tree change:** `KIRO_HANDOFF.md` had uncommitted edits before this session and is intentionally not part of the Wave 0 commit.
+
+### Spec & PBT counterexamples (Wave 0)
+
+- `fast-check` found no property counterexamples. Properties exercised: `PBT-01` (bounded termination, 40 runs), `PBT-02` (500 runs), `PBT-03` (healthy restraint + pulse monotonicity), `PBT-05` (light), `PBT-06` (speech queue, 100 runs, `apps/web`), `PBT-07` (profiles of 1..10000 nodes), `PBT-08` (diff + bugfix headings). The defects above were found by example-based and e2e tests, not by property shrinking.
+
+### Hook blocks
+
+- No `PostFileSave`/`PreTaskExec`/`Stop` hook block fired during this session. `verify-kiro` gates were exercised manually: negative fixture exit `2`, stop-gate negative fixture exit `0` + JSON `block`.
+
+### Kiro Crew / MCP loop
+
+- `trace-sonifier` was driven over real stdio by `packages/mcp/test/stdio-handshake.test.ts` (`inspect_trace` -> `sonify_hotspots` -> `compare_traces` -> `export_bugfix_spec`), e.g. Hunt 1 A vs B: hotspots drop to 0 and steps fall. No interactive Kiro Crew agent sessions were run in Wave 0.
+
+### Readiness for Wave 1
+
+- Core already exposes the full API surface that Wave 1 hardens (types, instrumentor, importers, analyzer, diff, sonifier, bugfix spec, ARIA validator, presets). Remaining Wave 1 work: stack-log + Chrome Trace importers, Hunts 2/3 presets, remaining PBTs (`PBT-04` with commented/dead loops at scale, `PBT-09` over generated analyses), and reconciling the hotspot-threshold wording.
