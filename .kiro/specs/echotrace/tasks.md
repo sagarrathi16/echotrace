@@ -18,7 +18,7 @@
 - [x] **T2.2:** Confirm `npm run verify:kiro -- --offline-fallback` compiles `packages/*/dist` cleanly via `preverify:kiro`, exercises `@echotrace/core` live invariants (`baseFrequencyHz`, healthy `gain <= 0.12`, `cue.line`, `generateBugfixSpec`), and log the first Kiro Crew/hook/PBT session findings in `docs/KIRO_EVIDENCE.md`.
 
 ## Wave 3: Hours 16–36 — Isolated Browser Workers, Dropzone & Acoustic Sonar Cockpit (`apps/web`)
-- [ ] **T3.1:** Implement `js-tracer.worker.ts`, `pyodide-tracer.worker.ts` (with offline resilience), `2500ms` `Worker.terminate()` watchdog, `ProfileDropzone.tsx` (`.cpuprofile` / Chrome Trace / stack-log drag-and-drop), and the **3 Acoustic Bug Hunts** switcher (`REQ-01.1`–`REQ-02.3`, `REQ-06.1`).
+- [x] **T3.1:** Implement `js-tracer.worker.ts`, `pyodide-tracer.worker.ts` (with offline resilience), `2500ms` `Worker.terminate()` watchdog, `ProfileDropzone.tsx` (`.cpuprofile` / Chrome Trace / stack-log drag-and-drop), and the **3 Acoustic Bug Hunts** switcher (`REQ-01.1`–`REQ-02.3`, `REQ-06.1`).
 - [x] **T3.2:** Implement anomaly-first WebAudio DSP synth + `DiffCompareBar` (`Run A vs. Run B`), `AnalyserNode`-backed **Radial Echolocation Radar** (`VisualSonarCanvas`), beat-synced line/radar/row cursor (`<= 32 ms` `REQ-03.5`), `FlameRadar`, `LiveTranscript`, `PyodideStatusPill`, semantic `role="treegrid"`, **Eyes-Free Challenge Mode (`B`)** `EyesFreeCurtain`, `BugfixDrawer` (`bugfix.md` export), and debounced speech queue (`>= 180ms`, `speechSynthesis.cancel()`, `PBT-06`).
 
 ## Wave 4: Hours 36–63 — E2E Accessibility, Mono 2:35 Video, `$0/mo` Deploy & Early Submit

@@ -17,6 +17,7 @@ test.describe('Pyodide sys.settrace Worker (FALSIFY-01b, live CDN)', () => {
     const state = await pyodideState(page);
     test.info().annotations.push({ type: 'pyodide-state', description: state });
     expect(state).toBe('ready');
+    await expect(pill).toHaveText('Python Engine: Ready');
   });
 
   test('def loop(n): return loop(n+1) halts at <= 5000 steps within 2500 ms', async ({ page }) => {
@@ -120,7 +121,7 @@ test.describe('Python Engine: Offline fallback', () => {
     await page.route('https://cdn.jsdelivr.net/**', (route) => route.abort());
     await openApp(page);
     expect(await pyodideState(page)).toBe('offline');
-    await expect(page.getByTestId('pyodide-pill')).toHaveText('Python Engine: Offline');
+    await expect(page.getByTestId('pyodide-pill')).toHaveText('Python Engine: Offline (JS/TS + .cpuprofile Active)');
     await expect(page.locator('#language-select option[value="python"]')).toBeDisabled();
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);

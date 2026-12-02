@@ -1,7 +1,7 @@
-import { analyzeEvents } from '@echotrace/core';
 import type { RawTraceEvent } from '@echotrace/core';
+import { analyzeEvents } from '@echotrace/core';
+import type { PyodideState, PyodideStatus, RunLanguage, RunOutcome, RunRequest, WorkerResponse } from './protocol';
 import { RunFailure } from './protocol';
-import type { PyodideState, RunLanguage, RunOutcome, RunRequest, WorkerResponse } from './protocol';
 
 /** Hard wall-clock ceiling enforced from the main thread (REQ-02.2). */
 export const WATCHDOG_MS = 2500;
@@ -28,9 +28,9 @@ export class GuardedWorker {
   private inFlight: InFlight | null = null;
   private nextId = 1;
   private restarts = 0;
-  private readonly statusListeners = new Set<(state: PyodideState, detail?: string) => void>();
+  private readonly statusListeners = new Set<(status: PyodideStatus) => void>();
   private disposed = false;
-  private lastStatus: { state: PyodideState; detail?: string } | null = null;
+  private lastStatus: PyodideStatus | null = null;
 
   constructor(
     private readonly factory: () => Worker,
@@ -45,9 +45,9 @@ export class GuardedWorker {
     return this.restarts;
   }
 
-  onStatus(listener: (state: PyodideState, detail?: string) => void): () => void {
+  onStatus(listener: (status: PyodideStatus) => void): () => void {
     this.statusListeners.add(listener);
-    if (this.lastStatus) listener(this.lastStatus.state, this.lastStatus.detail);
+    if (this.lastStatus) listener(this.lastStatus);
     return () => this.statusListeners.delete(listener);
   }
 
@@ -62,14 +62,17 @@ export class GuardedWorker {
     return worker;
   }
 
-  private emitStatus(state: PyodideState, detail?: string): void {
-    this.lastStatus = detail === undefined ? { state } : { state, detail };
-    for (const l of this.statusListeners) l(state, detail);
+  private emitStatus(state: PyodideState, detail?: string, progressPct?: number): void {
+    const status: PyodideStatus = { state };
+    if (detail !== undefined) status.detail = detail;
+    if (progressPct !== undefined) status.progressPct = progressPct;
+    this.lastStatus = status;
+    for (const l of this.statusListeners) l(status);
   }
 
   private handle(msg: WorkerResponse): void {
     if (msg.type === 'status') {
-      this.emitStatus(msg.state, msg.detail);
+      this.emitStatus(msg.state, msg.detail, msg.progressPct);
       return;
     }
     const run = this.inFlight;
@@ -105,7 +108,7 @@ export class GuardedWorker {
     this.worker.onerror = null;
     this.worker.terminate();
     this.restarts++;
-    if (this.kind === 'python') this.emitStatus('warming', 'Restarting Python Engine after circuit breaker');
+    if (this.kind === 'python') this.emitStatus('warming', 'Restarting Python Engine after circuit breaker', 0);
     this.worker = this.spawn();
     if (this.kind === 'python') this.worker.postMessage({ type: 'warm' });
   }
@@ -167,29 +170,4 @@ function synthesizeLimit(language: RunLanguage, watchdogMs: number): ReturnType<
     },
   ];
   return analyzeEvents(events, { language });
-}
-
-export interface TracerPool {
-  js: GuardedWorker;
-  python: GuardedWorker;
-  dispose(): void;
-}
-
-export function createTracerPool(): TracerPool {
-  const js = new GuardedWorker(
-    () => new Worker(new URL('./js-tracer.worker.ts', import.meta.url), { type: 'module', name: 'js-tracer' }),
-    'javascript',
-  );
-  const python = new GuardedWorker(
-    () => new Worker(new URL('./pyodide-tracer.worker.ts', import.meta.url), { type: 'module', name: 'pyodide-tracer' }),
-    'python',
-  );
-  return {
-    js,
-    python,
-    dispose() {
-      js.dispose();
-      python.dispose();
-    },
-  };
 }

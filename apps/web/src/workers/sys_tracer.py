@@ -41,8 +41,13 @@ def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
     return _original_import(name, globals, locals, fromlist, level)
 
 
+BLOCKED_MODULES = ("urllib", "urllib.request", "http", "socket", "js", "pyodide_js")
+
+
 def _install_blocks():
     builtins.__import__ = _guarded_import
+    for name in BLOCKED_MODULES:
+        sys.modules[name] = None
     for root in BLOCKED_ROOTS:
         sys.modules[root] = None
     for loaded in list(sys.modules):

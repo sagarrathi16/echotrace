@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
-import { utf8ByteLength } from '@echotrace/core';
 import type { RawTraceEvent } from '@echotrace/core';
-import BOOTSTRAP from './sys_tracer.py?raw';
+import { utf8ByteLength } from '@echotrace/core';
 import type { RunRequest, WorkerResponse } from './protocol';
+import BOOTSTRAP from './sys_tracer.py?raw';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -13,6 +13,9 @@ const WARM_TIMEOUT_MS = 60_000;
 const MAX_SOURCE_BYTES = 131_072;
 
 const post = (message: WorkerResponse): void => self.postMessage(message);
+
+/** Warm-up stages (REQ-02.1). Percentages are stage-based, not byte-based. */
+export const WARM_PROGRESS = { start: 0, moduleImported: 20, runtimeLoaded: 70, bootstrapped: 100 } as const;
 
 type RunUserCode = (source: string, maxSteps: number, timeoutMs: number) => string;
 let runUserCode: RunUserCode | null = null;
@@ -37,7 +40,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 function warm(): Promise<void> {
   if (warming) return warming;
   warming = (async () => {
-    post({ type: 'status', state: 'warming', detail: `Loading Pyodide ${PYODIDE_VERSION}` });
+    post({ type: 'status', state: 'warming', progressPct: WARM_PROGRESS.start, detail: `Loading Pyodide ${PYODIDE_VERSION}` });
     try {
       const mod = (await withTimeout(import(/* @vite-ignore */ `${INDEX_URL}pyodide.mjs`), WARM_TIMEOUT_MS, 'Pyodide module import')) as {
         loadPyodide: (options: { indexURL: string }) => Promise<{
@@ -45,10 +48,12 @@ function warm(): Promise<void> {
           globals: { get: (name: string) => unknown };
         }>;
       };
+      post({ type: 'status', state: 'warming', progressPct: WARM_PROGRESS.moduleImported, detail: 'Pyodide module imported' });
       const pyodide = await withTimeout(mod.loadPyodide({ indexURL: INDEX_URL }), WARM_TIMEOUT_MS, 'Pyodide runtime load');
+      post({ type: 'status', state: 'warming', progressPct: WARM_PROGRESS.runtimeLoaded, detail: 'Pyodide runtime loaded' });
       pyodide.runPython(BOOTSTRAP);
       runUserCode = pyodide.globals.get('run_user_code') as RunUserCode;
-      post({ type: 'status', state: 'ready', detail: `Pyodide ${PYODIDE_VERSION}` });
+      post({ type: 'status', state: 'ready', progressPct: WARM_PROGRESS.bootstrapped, detail: `Pyodide ${PYODIDE_VERSION}` });
     } catch (err) {
       runUserCode = null;
       post({ type: 'status', state: 'offline', detail: err instanceof Error ? err.message : String(err) });

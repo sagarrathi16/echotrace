@@ -4,7 +4,6 @@ import {
   HUNT1_RUN_B_SOURCE,
   diffTraces,
   flattenTree,
-  parseCpuProfile,
   scheduleDiffPlayback,
   sonifyAnalysis,
 } from '@echotrace/core';
@@ -18,16 +17,19 @@ import { EyesFreeCurtain } from './components/EyesFreeCurtain';
 import { FlameRadar } from './components/FlameRadar';
 import type { TranscriptEntry } from './components/LiveTranscript';
 import { LiveTranscript } from './components/LiveTranscript';
+import { ProfileDropzone } from './components/ProfileDropzone';
 import { PyodideStatusPill } from './components/PyodideStatusPill';
 import { TraceTreeGrid } from './components/TraceTreeGrid';
 import { VisualSonarCanvas } from './components/VisualSonarCanvas';
 import type { EchoTraceDiagnostics } from './diagnostics';
 import { diagnosticsEnabled, installDiagnostics } from './diagnostics';
+import { importNote, ingestProfileText, isProfileKind } from './ingest';
+import type { IngestKind } from './ingest';
 import type { ViewLanguage } from './presets';
 import { PRESETS } from './presets';
-import type { PyodideState } from './workers/protocol';
+import type { PyodideStatus } from './workers/protocol';
 import { RunFailure } from './workers/protocol';
-import { createTracerPool } from './workers/worker-manager';
+import { createTracerPool } from './workers/tracer-pool';
 
 interface RunView {
   label: string;
@@ -61,6 +63,20 @@ function describeNode(n: CallTreeNode): string {
   return `${n.name}, line ${n.line}, ${n.selfSteps} steps, ${n.loopTicks} loop ticks, ${status}`;
 }
 
+const PROFILE_LABEL: Record<IngestKind, string> = {
+  cpuprofile: 'V8 .cpuprofile (profile data)',
+  chrometrace: 'Chrome Trace JSON (profile data)',
+  stacklog: 'Stack-trace log (profile data)',
+};
+
+/** The editor shows at most this many characters of an imported file; the full text is still what gets parsed. */
+const PREVIEW_CHARS = 200_000;
+
+function previewOf(text: string, bytes: number): string {
+  if (text.length <= PREVIEW_CHARS) return text;
+  return `${text.slice(0, PREVIEW_CHARS)}\n\n... Preview truncated. The full ${bytes.toLocaleString('en-US')} bytes are parsed when you run.\n`;
+}
+
 const isTypingTarget = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 
@@ -72,6 +88,11 @@ export default function App() {
   const [presetId, setPresetId] = useState('hunt1-a');
   const [language, setLanguage] = useState<ViewLanguage>('javascript');
   const [source, setSource] = useState(HUNT1_RUN_A_SOURCE);
+  // Full text of a dropped/pasted import. The editor may only show a preview of it.
+  const importedRef = useRef<{ kind: IngestKind; name: string; text: string } | null>(null);
+  const [importName, setImportName] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
   const [shown, setShown] = useState<RunView | null>(null);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -79,7 +100,7 @@ export default function App() {
   const [diff, setDiff] = useState<TraceDiffResult | null>(null);
   const [activeRun, setActiveRun] = useState<'A' | 'B' | null>(null);
   const [restarts, setRestarts] = useState(0);
-  const [py, setPy] = useState<{ state: PyodideState; detail?: string | undefined }>({ state: 'warming' });
+  const [py, setPy] = useState<PyodideStatus>({ state: 'warming', progressPct: 0 });
 
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -112,7 +133,7 @@ export default function App() {
 
   // Pyodide status + warm-up (never blocks the UI thread).
   useEffect(() => {
-    const off = pool.python.onStatus((state, detail) => setPy({ state, detail }));
+    const off = pool.python.onStatus((status) => setPy(status));
     pool.python.warm();
     if (diagnosticsEnabled()) diagRef.current = installDiagnostics();
     return () => {
@@ -166,14 +187,17 @@ export default function App() {
 
   const execute = useCallback(
     async (label: string, lang: ViewLanguage, code: string): Promise<RunView> => {
-      if (lang === 'cpuprofile') {
-        // Read-only profile data: strict JSON.parse inside @echotrace/core, no Worker, no eval.
+      if (isProfileKind(lang)) {
+        // Read-only profile data: strict JSON.parse / line reader inside @echotrace/core, no Worker, no eval.
         const t0 = performance.now();
-        const analysis = parseCpuProfile(code);
+        const text = importedRef.current?.text ?? code;
+        const parsed = ingestProfileText(text);
+        if (!parsed.ok) throw new Error(parsed.message);
+        const analysis = parsed.analysis;
         return {
           label,
-          language: lang,
-          source: code,
+          language: parsed.kind,
+          source: text,
           analysis,
           schedule: sonifyAnalysis(analysis),
           wallMs: performance.now() - t0,
@@ -308,13 +332,65 @@ export default function App() {
     const p = PRESETS.find((x) => x.id === id);
     if (!p) return;
     stop();
+    importedRef.current = null;
+    setImportName(null);
+    setImportError(null);
+    setImportStatus(null);
     setPresetId(id);
     setLanguage(p.language);
     setSource(p.source);
   };
 
-  const isProfile = language === 'cpuprofile';
+  const onImportText = useCallback(
+    (text: string, name: string) => {
+      const t0 = performance.now();
+      const parsed = ingestProfileText(text);
+      if (!parsed.ok) {
+        setImportError(parsed.message);
+        setImportStatus(null);
+        speech.push(`Import failed: ${parsed.message}`);
+        return;
+      }
+      stop();
+      setRunError(null);
+      setDiff(null);
+      compareRef.current = null;
+      importedRef.current = { kind: parsed.kind, name, text };
+      setImportName(name);
+      setImportError(null);
+      setImportStatus(`Imported ${name}: ${PROFILE_LABEL[parsed.kind]}, ${parsed.bytes.toLocaleString('en-US')} bytes.`);
+      setPresetId('import');
+      setLanguage(parsed.kind);
+      setSource(previewOf(text, parsed.bytes));
+      adopt({
+        label: 'Import',
+        language: parsed.kind,
+        source: text,
+        analysis: parsed.analysis,
+        schedule: sonifyAnalysis(parsed.analysis),
+        wallMs: performance.now() - t0,
+        workerMs: null,
+        watchdog: false,
+        error: null,
+      });
+      speech.push(parsed.analysis.diagnosticSummary);
+    },
+    [adopt, speech, stop],
+  );
+
+  const onImportReject = useCallback(
+    (message: string) => {
+      setImportError(message);
+      setImportStatus(null);
+      speech.push(`Import failed: ${message}`);
+    },
+    [speech],
+  );
+
+  const isProfile = isProfileKind(language);
   const culprit = useMemo(() => (shown ? culpritOf(shown.analysis) : null), [shown]);
+  // Only point at a culprit while the editor still shows the code that produced it.
+  const culpritLine = !isProfile && !eyesFree && shown && !isProfileKind(shown.language) && shown.source === source && culprit ? culprit.line : null;
 
   const toggleEyesFree = useCallback(() => {
     setEyesFree((prev) => {
@@ -429,7 +505,7 @@ export default function App() {
               Mute All Audio (M)
             </button>
           </div>
-          <PyodideStatusPill state={py.state} detail={py.detail} />
+          <PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />
         </div>
       </header>
 
@@ -438,18 +514,19 @@ export default function App() {
           <div className="hunt-pick">
             <div className="field">
               <label htmlFor="preset-select">Acoustic Bug Hunt</label>
-              <select id="preset-select" value={presetId} onChange={(e) => onPreset(e.target.value)}>
+              <select id="preset-select" aria-describedby="hunt-brief" value={presetId} onChange={(e) => onPreset(e.target.value)}>
                 {PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
                   </option>
                 ))}
+                {importName && <option value="import">{`Imported: ${importName}`}</option>}
               </select>
             </div>
             <div className="field">
               <label htmlFor="language-select">Language</label>
-              <select id="language-select" value={language} disabled={language === 'cpuprofile'} onChange={(e) => setLanguage(e.target.value as ViewLanguage)}>
-                {language === 'cpuprofile' && <option value="cpuprofile">V8 .cpuprofile (profile data)</option>}
+              <select id="language-select" value={language} disabled={isProfile} onChange={(e) => setLanguage(e.target.value as ViewLanguage)}>
+                {isProfileKind(language) && <option value={language}>{PROFILE_LABEL[language]}</option>}
                 <option value="javascript">JavaScript</option>
                 <option value="typescript">TypeScript</option>
                 <option value="python" disabled={py.state === 'offline'}>
@@ -457,12 +534,20 @@ export default function App() {
                 </option>
               </select>
             </div>
-            <p className="hunt-brief" data-testid="hunt-brief">
-              {hunt?.brief ?? 'Edit the code, then run a trace.'}
+            <p className="hunt-brief" id="hunt-brief" data-testid="hunt-brief">
+              {hunt?.brief ?? (isProfile ? 'Imported data is read-only. Run parses it again; the tree and sonar show where the samples or frames pile up.' : 'Edit the code, then run a trace.')}
             </p>
           </div>
           <div className="transport">
-            <button type="button" id="run-button" className="btn btn-primary" onClick={() => void onRun()} disabled={busy}>
+            <button
+              type="button"
+              id="run-button"
+              className="btn btn-primary"
+              title="Run trace (Ctrl+Enter)"
+              aria-keyshortcuts="Control+Enter"
+              onClick={() => void onRun()}
+              disabled={busy}
+            >
               {busy ? 'Tracing…' : 'Run trace'}
             </button>
             <button type="button" id="play-button" className="btn" onClick={() => void onPlay()} disabled={!shown || playing}>
@@ -475,16 +560,20 @@ export default function App() {
           </div>
         </section>
 
+        <ProfileDropzone onText={onImportText} onReject={onImportReject} error={importError} status={importStatus} />
+
         <div className="cockpit">
           <CodeEditorPane
             source={source}
             onChange={setSource}
             activeLine={hasProfileLines ? activeLine : null}
+            culpritLine={culpritLine}
             veiled={eyesFree}
             readOnly={isProfile}
-            {...(isProfile
-              ? { note: 'Recorded V8 profile. Its line numbers belong to the profiled script, so the source line highlight is off. Use the call tree and the sonar.' }
-              : {})}
+            onRun={() => {
+              if (!busy) void onRun();
+            }}
+            {...(isProfileKind(language) ? { note: importNote(language) } : {})}
           >
             {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
           </CodeEditorPane>
@@ -547,7 +636,7 @@ export default function App() {
             {busy
               ? 'Tracing…'
               : shown
-                ? `${shown.label}: ${shown.language === 'cpuprofile' ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.`
+                ? `${shown.label}: ${isProfileKind(shown.language) ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.`
                 : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
           </p>
           {analysis && (

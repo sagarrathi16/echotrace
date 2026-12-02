@@ -112,3 +112,60 @@ throw new Error('ATTEMPTS ' + attempts.join(','));
     expect(await restarts(page)).toBe(1);
   });
 });
+
+test.describe('Editor shortcut and culprit line (T3.1)', () => {
+  test('Ctrl+Enter in the editor runs the trace and lights the culprit line that the summary names', async ({ page }) => {
+    await openApp(page);
+    await choosePreset(page, PRESET.hunt1A);
+    await expect(page.getByTestId('culprit-line-highlight')).toHaveCount(0);
+
+    await page.locator('#code-input').focus();
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByTestId('summary')).toBeVisible();
+    await expect(page.locator('#run-button')).toBeEnabled();
+
+    const highlight = page.getByTestId('culprit-line-highlight');
+    await expect(highlight).toBeVisible();
+    const line = Number(await highlight.getAttribute('data-line'));
+    expect(line).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('culprit-line-label')).toHaveText(`Culprit: line ${line}`);
+    expect((await summary(page)).text).toContain(`at line ${line}`);
+    await expect(page.locator('#run-button')).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
+  });
+
+  test('a healthy program has no culprit, and editing the code clears a stale one', async ({ page }) => {
+    await openApp(page);
+    await choosePreset(page, PRESET.hunt1B);
+    await runTrace(page);
+    await expect(page.getByTestId('culprit-line-highlight')).toHaveCount(0);
+
+    await choosePreset(page, PRESET.hunt1A);
+    await runTrace(page);
+    await expect(page.getByTestId('culprit-line-highlight')).toBeVisible();
+    await page.locator('#code-input').press('End');
+    await page.locator('#code-input').pressSequentially(' ');
+    await expect(page.getByTestId('culprit-line-highlight')).toHaveCount(0);
+  });
+
+  test('Eyes-Free mode hides the culprit line and revealing the source shows it again', async ({ page }) => {
+    await openApp(page);
+    await choosePreset(page, PRESET.hunt1A);
+    await runTrace(page);
+    await expect(page.getByTestId('culprit-line-highlight')).toBeVisible();
+    await page.locator('#eyes-free-toggle').click();
+    await expect(page.getByTestId('culprit-line-highlight')).toHaveCount(0);
+    await page.locator('#eyes-free-toggle').click();
+    await expect(page.getByTestId('culprit-line-highlight')).toBeVisible();
+  });
+
+  test('while (true) {} is stopped by the step guard inside the 2500 ms ceiling, with no watchdog kill', async ({ page }) => {
+    await openApp(page);
+    await choosePreset(page, PRESET.stressLoop);
+    const wall = await runTrace(page);
+    expect(wall).toBeLessThanOrEqual(2500);
+    await expect(page.getByTestId('run-status')).toHaveAttribute('data-watchdog', 'false');
+    expect((await summary(page)).halted).toBe(true);
+    expect(await restarts(page)).toBe(0);
+    await expect(page.getByTestId('culprit-line-highlight')).toBeVisible();
+  });
+});

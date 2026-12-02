@@ -45,6 +45,15 @@ export interface StatusMessage {
   type: 'status';
   state: PyodideState;
   detail?: string;
+  /** Stage-based warm-up progress: 20 after module import, 70 after runtime load, 100 after sandbox bootstrap. */
+  progressPct?: number;
+}
+
+/** Status as stored by the main thread and shown by the Pyodide pill. */
+export interface PyodideStatus {
+  state: PyodideState;
+  detail?: string | undefined;
+  progressPct?: number | undefined;
 }
 
 export type WorkerResponse = RunResultMessage | RunErrorMessage | StatusMessage;

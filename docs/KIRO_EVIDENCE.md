@@ -253,3 +253,36 @@ The trace-sonifier MCP now supports the full Kiro workflow:
 5. All outputs are deterministic and verified by the gate
 
 This completes the load-bearing Kiro toolchain for Kiroween submission.
+
+---
+
+## Wave 3a Evidence: T3.1, isolated Workers, watchdog, ProfileDropzone and the 3 Bug Hunts (`2026-12-02`, ~13:30-14:10 IST, Windows / PowerShell)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 3 (T3.1)`, `/echotrace-profiler` conventions. Numbers below come from commands run in this session.
+
+| Command | Result |
+|---|---|
+| `npx tsc -p apps/web/tsconfig.json` | exit `0` |
+| `npm run build --workspace=@echotrace/web` | exit `0`; emits `js-tracer.worker-*.js` and `pyodide-tracer.worker-*.js` chunks (Vite `?worker`) |
+| `npm test` | exit `0`: **18 files, 174 tests passed** |
+| `npm run test:e2e` (production bundle, headless Chromium, live jsDelivr CDN) | exit `0`: **54 passed** (38 before this task + 12 dropzone + 4 editor/culprit) |
+| `npm run verify:kiro -- --offline-fallback` | exit `0` |
+
+### What changed in `apps/web`
+- **Pill (`REQ-02.1`):** `PyodideStatusPill` shows `Python Engine: Warming X%` (stage percentages 20 / 70 / 100 posted by `pyodide-tracer.worker.ts`), `Python Engine: Ready`, and `Python Engine: Offline (JS/TS + .cpuprofile Active)`. `data-state` and `data-progress` are exposed for tests.
+- **`?worker` bundling:** workers are created in `workers/tracer-pool.ts`. `worker-manager.ts` stays free of `?worker` imports so `GuardedWorker` is unit-testable in Node.
+- **Pyodide poison list:** `sys_tracer.py` now sets `sys.modules` to `None` for `urllib`, `urllib.request`, `http`, `socket`, `js` and `pyodide_js` explicitly, on top of the import guard.
+- **Ingestion (`REQ-06.1`):** `ingest.ts` classifies dropped or pasted text as `cpuprofile`, `chrometrace` or `stacklog`, checks the 5 MiB limit in bytes, and parses through `@echotrace/core` on the main thread. It never throws; failures become an `role="alert"` banner. `ProfileDropzone.tsx` supports drag-drop, paste (on the box and anywhere outside an editable field) and a keyboard file picker. Files over 5 MiB are rejected before they are read.
+- **Editor:** `Ctrl+Enter` (or `Cmd+Enter`) runs the trace; the culprit line is marked with a hatch pattern, a double bar and a `Culprit: line N` chip, and is hidden in Eyes-Free mode or when the editor text no longer matches the run.
+- **Tests added:** `worker-manager.test.ts` (fake Worker + fake timers: the 2500 ms timer fires at exactly 2500 ms, terminate, respawn, synthetic `TraceLimitExceeded`, stale reply ignored, Python re-warm), `ingest.test.ts` (>1 MB profile, 5 MiB boundary, Chrome Trace shapes, Node/Python/Vitest/Pytest logs, malformed input), `pill.test.ts`, `tests/e2e/dropzone.spec.ts`, and four `Ctrl+Enter` / culprit / `while (true)` e2e cases.
+
+### Defects and findings caught while building
+1. **Encoding damage from my own edit tooling.** Editing files with PowerShell `Get-Content -Raw` / `Set-Content -Encoding utf8` added a UTF-8 BOM to five files and turned `…` into `â€¦` in `App.tsx`. Caught from `git diff` output before any test ran; repaired with a byte-safe Node script, and later edits used `str_replace` or Node scripts that assert exactly one match.
+2. **Test data error, not a product bug:** a generated 9000-node profile lost its hot `findProduct` frame. `parseCpuProfile` caps the tree at 5000 nodes breadth-first, so a very wide, shallow profile can drop a hot frame that sits deeper than the cut. The unit and e2e tests now use a 4000-node profile (>1 MB, within the cap) for the hotspot assertion, and a separate test asserts the cap and the `truncated at 5000` summary for the 9000-node case. **Open item for `@echotrace/core`:** consider ranking nodes by sample share before capping so the dominant frame always survives.
+3. **Vitest log frames are anonymous.** `❯ file:line` frames carry no function name, so the parser names them `(anonymous)`. My first expectation was wrong; the test now asserts on `runTest`.
+4. **Sandbox review:** the planned extra hardening (neutralizing `Function.prototype.constructor`, an AST guard for `import()`) was not needed. The committed e2e probes already prove `Function('return this')()` and `(() => {}).constructor(...)` only reach a global with `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator`, `postMessage` and `close` removed, and `instrumentSource` already rejects dynamic `import()`. All of those probes pass with 0 outbound requests.
+
+### Honest notes
+- The "JS run under 100 ms" check is the existing e2e assertion on the worker-reported time; this session did not record the numeric value, so none is quoted here.
+- The 2500 ms watchdog is pinned in the unit test with fake timers and exercised end to end by the `stress-regex` and Python `sum(range(10**10))` specs (wall time between 2400 and 5000 ms). `while (true) {}` never reaches the watchdog: the 5000-step guard halts it first, and the e2e asserts wall time `<= 2500 ms` with no watchdog kill.
+- Playwright drag-drop and paste are simulated by dispatching `DragEvent` and `ClipboardEvent` with a `DataTransfer`; they were not exercised with a real OS drag.

@@ -303,10 +303,12 @@ select:disabled {
   gap: 20px;
   align-items: stretch;
 }
+
 .editor-panel {
   display: flex;
   flex-direction: column;
 }
+
 .editor-panel .editor-stack {
   flex: 1 1 auto;
   display: flex;
@@ -349,7 +351,8 @@ select:disabled {
   background: transparent;
   color: var(--ink);
   font: 14px/var(--line-h) var(--font-mono);
-  font-variant-ligatures: none; /* keep === and => as typed */
+  font-variant-ligatures: none;
+  /* keep === and => as typed */
   resize: none;
   white-space: pre;
   overflow: auto;
@@ -363,6 +366,59 @@ select:disabled {
   background: rgba(255, 181, 71, 0.2);
   border-left: 4px solid var(--anomaly);
   pointer-events: none;
+}
+
+/* The culprit is marked by a hatch pattern and a thick coral bar, never by colour alone. */
+.line-highlight.culprit {
+  background-color: rgba(255, 143, 128, 0.14);
+  background-image: repeating-linear-gradient(135deg, rgba(255, 143, 128, 0.38) 0 2px, transparent 2px 8px);
+  border-left: 6px double var(--fault);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.chip-culprit {
+  border-color: var(--fault);
+  color: var(--fault);
+}
+
+/* ---------- profile dropzone ---------- */
+.dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--abyss);
+}
+
+.dropzone:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dropzone-over {
+  border-style: solid;
+  border-color: var(--signal);
+  background: var(--hull-raised);
+}
+
+.dropzone-hint {
+  flex: 1 1 320px;
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.dropzone-status {
+  min-height: 1.5em;
+  margin: 8px 0 0;
 }
 
 .curtain {

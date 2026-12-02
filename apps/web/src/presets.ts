@@ -1,8 +1,9 @@
 import { ACOUSTIC_BUG_HUNTS, HUNT1_RUN_B_SOURCE, TS_HEALTHY_SOURCE } from '@echotrace/core';
+import type { IngestKind } from './ingest';
 import type { RunLanguage } from './workers/protocol';
 
-/** `cpuprofile` hunts are parsed from profile data on the main thread; the rest run in tracing Workers. */
-export type ViewLanguage = RunLanguage | 'cpuprofile';
+/** Profile kinds (`cpuprofile`, `chrometrace`, `stacklog`) are parsed on the main thread; the rest run in tracing Workers. */
+export type ViewLanguage = RunLanguage | IngestKind;
 
 export interface Preset {
   id: string;

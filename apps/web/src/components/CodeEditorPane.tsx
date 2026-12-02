@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 /** Fixed metrics so the active-line highlight can be positioned without measuring text. */
@@ -10,15 +10,19 @@ interface Props {
   onChange: (value: string) => void;
   /** Source line (>= 1) currently driven by playback or keyboard stepping. */
   activeLine: number | null;
+  /** Line of the frame that caused the problem (limit, exception or hotspot) in the last run. Null when there is none. */
+  culpritLine?: number | null;
   veiled: boolean;
   /** Profile data (for example a V8 .cpuprofile) is shown read-only. */
   readOnly?: boolean;
   /** Explains why highlighting is off for profile data. Shown above the text. */
   note?: string;
+  /** Called on Ctrl+Enter (Cmd+Enter on macOS) inside the editor. */
+  onRun?: () => void;
   children?: ReactNode;
 }
 
-export function CodeEditorPane({ source, onChange, activeLine, veiled, readOnly = false, note, children }: Props) {
+export function CodeEditorPane({ source, onChange, activeLine, culpritLine = null, veiled, readOnly = false, note, onRun, children }: Props) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
 
@@ -33,13 +37,29 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, readOnly 
     }
   }, [activeLine]);
 
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      onRun?.();
+    }
+  };
+
+  const lineTop = (line: number): number => PAD_PX + (line - 1) * LINE_HEIGHT_PX - scrollTop;
+
   return (
     <section className="panel editor-panel" aria-labelledby="editor-heading">
       <div className="panel-head">
         <h2 id="editor-heading">{readOnly ? 'Profile data (read-only)' : 'Source code'}</h2>
-        <span className="chip" data-testid="active-line-label">
-          {activeLine === null ? 'Active line: none' : `Active line: ${activeLine}`}
-        </span>
+        <div className="chip-row">
+          {culpritLine !== null && !veiled && (
+            <span className="chip chip-culprit" data-testid="culprit-line-label">
+              Culprit: line {culpritLine}
+            </span>
+          )}
+          <span className="chip" data-testid="active-line-label">
+            {activeLine === null ? 'Active line: none' : `Active line: ${activeLine}`}
+          </span>
+        </div>
       </div>
       {note && (
         <p className="muted" id="editor-note" data-testid="editor-note">
@@ -49,17 +69,26 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, readOnly 
       <div className="editor-stack">
         {/* `inert` removes the veiled source from focus order and the accessibility tree. */}
         <div className="editor-inner" inert={veiled}>
+          {culpritLine !== null && !veiled && (
+            <div
+              className="line-highlight culprit"
+              data-testid="culprit-line-highlight"
+              data-line={culpritLine}
+              aria-hidden="true"
+              style={{ top: lineTop(culpritLine), height: LINE_HEIGHT_PX }}
+            />
+          )}
           {activeLine !== null && !veiled && (
             <div
               className="line-highlight"
               data-testid="active-line-highlight"
               data-line={activeLine}
               aria-hidden="true"
-              style={{ top: PAD_PX + (activeLine - 1) * LINE_HEIGHT_PX - scrollTop, height: LINE_HEIGHT_PX }}
+              style={{ top: lineTop(activeLine), height: LINE_HEIGHT_PX }}
             />
           )}
           <label htmlFor="code-input" className="visually-hidden">
-            {readOnly ? 'Profile JSON (read-only)' : 'Code to trace'}
+            {readOnly ? 'Profile JSON (read-only)' : 'Code to trace. Press Control Enter to run.'}
           </label>
           <textarea
             id="code-input"
@@ -70,7 +99,9 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, readOnly 
             wrap="off"
             readOnly={readOnly}
             aria-describedby={note ? 'editor-note' : undefined}
+            aria-keyshortcuts={onRun ? 'Control+Enter' : undefined}
             onChange={(e) => onChange(e.target.value)}
+            onKeyDown={onKeyDown}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           />
         </div>
