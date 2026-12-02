@@ -155,3 +155,33 @@
 - **Bugfix heading levels:** `generateBugfixSpec` keeps Kiro's real layout (`## Bug Analysis` with `###` Current / Expected / Unchanged blocks). Tests accept `##` or `###`.
 - **MCP:** `stacklog` is still deferred in `packages/mcp` (explicit `isError: true`); wiring the new importers there belongs to Wave 2 (T2.1).
 - No `PostFileSave` / `PreTaskExec` / `Stop` hook block fired during this session.
+
+---
+
+## Hunt 3 preset and T3.2 cockpit (`2026-12-02`, ~12:10-12:55 IST)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 3 (T3.2)` plus the Hunt 3 entry from the Wave 1 follow-up.
+
+| Command | Result |
+|---|---|
+| `npm test` | exit `0`: **15 files, 133 tests passed** |
+| `npm run verify:kiro -- --offline-fallback` | exit `0` |
+| `npx playwright test` (production bundle, headless Chromium) | exit `0`: **38 passed** (25 from Wave 0 + 4 Hunt 3 + 9 cockpit, 0 skipped) |
+
+### What changed in `apps/web`
+- **Hunt 3** is a clickable preset built from `ACOUSTIC_BUG_HUNTS` in `@echotrace/core` (`apps/web/src/presets.ts`). The recorded V8 profile is parsed on the main thread with `parseCpuProfile`, shown read-only, with source-line highlighting off (its line numbers belong to `checkout.cjs`).
+- **New components:** `DiffCompareBar` (delta chips, "Playing Run A/B"), `FlameRadar` (`d3-hierarchy` icicle layout, SVG hidden from assistive tech with a text caption, bars select tree rows), `BugfixDrawer` (Radix `Dialog` with `motion` slide-in; preview, copy, download of `bugfix.md`; global B/S/M shortcuts are ignored while it is open).
+- **Visual direction:** marine instrument palette (mint = live signal, amber = anomaly, coral = fault), Bricolage Grotesque for the interface and JetBrains Mono for code, both self-hosted via `@fontsource-variable/*` (no external requests). The radial sonar is the one loud element. Listening-mode toggles show state with a hollow ring or filled disc, not color alone.
+- **New dependencies (exact pins):** `@radix-ui/react-dialog@1.3.1`, `motion@14.14.0`, `d3-hierarchy@3.1.3`, `@types/d3-hierarchy@3.1.7`, `@fontsource-variable/bricolage-grotesque@5.3.0`, `@fontsource-variable/jetbrains-mono@5.3.0`.
+
+### Defects and findings caught while building
+1. **Hunt 3 network assertion** counted Pyodide's legitimate CDN warm-up. The test now measures only requests after the pill settles (same fix as Wave 0 finding 9).
+2. **`aria-label` on a bare `<dl>`** has no role to attach to. Wrapped in `role="group"`.
+3. **axe sampled the A/B panel mid-fade** (`motion` opacity transition) and reported `color-contrast` on elements that are fine at rest. The test now waits for opacity `1` (or for the exit to finish) before running axe. This was a timing artifact, not a palette defect.
+4. **Windows clipboard returns CRLF**, so the copy test compares after normalizing line endings; the markdown itself uses LF.
+5. **Screenshot review** found dead space under the editor, a truncated "Dep..." column header, a flame caption that named the `<main>` wrapper, and `===` rendering as a ligature in the editor. All four were fixed (stretch layout, wider column, hotspot-first naming that skips entry frames, `font-variant-ligatures: none`).
+
+### Honest notes
+- The `/frontend-design` guidance was applied as a design plan and a screenshot critique. I did not run an automated `/autoplan` pipeline.
+- Audio was not auditioned on real hardware in this session; the Wave 4 mono check is still open.
+- The A/B comparison is still fixed to Hunt 1 Run A vs Run B.

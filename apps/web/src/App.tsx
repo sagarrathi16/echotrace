@@ -11,8 +11,11 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SpeechQueue } from './audio/speech-queue';
 import { AudioEngine } from './audio/webaudio-engine';
+import { BugfixDrawer } from './components/BugfixDrawer';
 import { CodeEditorPane } from './components/CodeEditorPane';
+import { DiffCompareBar } from './components/DiffCompareBar';
 import { EyesFreeCurtain } from './components/EyesFreeCurtain';
+import { FlameRadar } from './components/FlameRadar';
 import type { TranscriptEntry } from './components/LiveTranscript';
 import { LiveTranscript } from './components/LiveTranscript';
 import { PyodideStatusPill } from './components/PyodideStatusPill';
@@ -74,6 +77,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [diff, setDiff] = useState<TraceDiffResult | null>(null);
+  const [activeRun, setActiveRun] = useState<'A' | 'B' | null>(null);
   const [restarts, setRestarts] = useState(0);
   const [py, setPy] = useState<{ state: PyodideState; detail?: string | undefined }>({ state: 'warming' });
 
@@ -198,6 +202,7 @@ export default function App() {
   const stop = useCallback(() => {
     engine.stop();
     setPlaying(false);
+    setActiveRun(null);
     currentRunRef.current = null;
   }, [engine]);
 
@@ -226,6 +231,7 @@ export default function App() {
     ({ cue, lagMs }: { cue: SonificationCue; lagMs: number }) => {
       if (cue.run && cue.run !== currentRunRef.current && compareRef.current) {
         currentRunRef.current = cue.run;
+        setActiveRun(cue.run);
         const view = compareRef.current[cue.run];
         setShown(view);
         setSource(view.source);
@@ -261,6 +267,7 @@ export default function App() {
         onCue: handleCue,
         onEnd: () => {
           setPlaying(false);
+          setActiveRun(null);
           currentRunRef.current = null;
         },
       });
@@ -341,6 +348,8 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      // A modal dialog (the bugfix drawer) owns the keyboard while it is open.
+      if (document.querySelector('[role="dialog"]')) return;
       const k = e.key.toLowerCase();
       if (k === 'b') {
         e.preventDefault();
@@ -395,19 +404,38 @@ export default function App() {
     ? `Radial echolocation sonar. Active frame ${activeNode.name} at depth ${activeNode.depth}${activeNode.isHotspot ? ', hotspot' : ''}.`
     : 'Radial echolocation sonar. No active frame.';
 
+  const hunt = PRESETS.find((p) => p.id === presetId);
+  const hasProfileLines = !isProfile;
+
   return (
     <>
       <a className="skip-link" href="#trace-tree">
         Skip to trace tree
       </a>
       <header className="app-header">
-        <h1>EchoTrace: Acoustic Code Sonar</h1>
-        <PyodideStatusPill state={py.state} detail={py.detail} />
+        <div className="brand">
+          <h1>EchoTrace: Acoustic Code Sonar</h1>
+          <p className="brand-line">Hear where the time goes, then walk the call tree with the keyboard.</p>
+        </div>
+        <div className="header-tools">
+          <div className="mode-group" role="group" aria-label="Listening modes">
+            <button type="button" id="eyes-free-toggle" className="btn btn-mode" aria-pressed={eyesFree} onClick={toggleEyesFree}>
+              Eyes-Free Challenge Mode (B)
+            </button>
+            <button type="button" id="speech-toggle" className="btn btn-mode" aria-pressed={speechOn} onClick={toggleSpeech}>
+              {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
+            </button>
+            <button type="button" id="mute-toggle" className="btn btn-mode" aria-pressed={muteAll} onClick={toggleMute}>
+              Mute All Audio (M)
+            </button>
+          </div>
+          <PyodideStatusPill state={py.state} detail={py.detail} />
+        </div>
       </header>
 
       <main>
-        <section className="panel controls" aria-label="Trace controls">
-          <div className="row">
+        <section className="panel hunt-panel" aria-label="Trace controls">
+          <div className="hunt-pick">
             <div className="field">
               <label htmlFor="preset-select">Acoustic Bug Hunt</label>
               <select id="preset-select" value={presetId} onChange={(e) => onPreset(e.target.value)}>
@@ -429,8 +457,11 @@ export default function App() {
                 </option>
               </select>
             </div>
+            <p className="hunt-brief" data-testid="hunt-brief">
+              {hunt?.brief ?? 'Edit the code, then run a trace.'}
+            </p>
           </div>
-          <div className="row">
+          <div className="transport">
             <button type="button" id="run-button" className="btn btn-primary" onClick={() => void onRun()} disabled={busy}>
               {busy ? 'Tracing…' : 'Run trace'}
             </button>
@@ -440,55 +471,87 @@ export default function App() {
             <button type="button" id="stop-button" className="btn" onClick={stop} disabled={!playing}>
               Stop
             </button>
-            <button type="button" id="compare-button" className="btn" onClick={() => void onCompare()} disabled={busy}>
-              Compare Run A vs Run B
-            </button>
-          </div>
-          <div className="row">
-            <button type="button" id="eyes-free-toggle" className="btn" aria-pressed={eyesFree} onClick={toggleEyesFree}>
-              Eyes-Free Challenge Mode (B)
-            </button>
-            <button type="button" id="speech-toggle" className="btn" aria-pressed={speechOn} onClick={toggleSpeech}>
-              {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
-            </button>
-            <button type="button" id="mute-toggle" className="btn" aria-pressed={muteAll} onClick={toggleMute}>
-              Mute All Audio (M)
-            </button>
+            <BugfixDrawer analysis={analysis} />
           </div>
         </section>
 
-        <div className="grid">
+        <div className="cockpit">
           <CodeEditorPane
             source={source}
             onChange={setSource}
-            activeLine={isProfile ? null : activeLine}
+            activeLine={hasProfileLines ? activeLine : null}
             veiled={eyesFree}
             readOnly={isProfile}
-            {...(isProfile ? { note: 'Recorded V8 profile. Its line numbers belong to the profiled script, so the source line highlight is off. Use the call tree and the sonar.' } : {})}
+            {...(isProfile
+              ? { note: 'Recorded V8 profile. Its line numbers belong to the profiled script, so the source line highlight is off. Use the call tree and the sonar.' }
+              : {})}
           >
             {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
           </CodeEditorPane>
 
-          <section className="panel" aria-labelledby="sonar-heading">
-            <h2 id="sonar-heading">Radial sonar</h2>
-            <VisualSonarCanvas
-              analyser={engine.analyser}
-              maxDepth={analysis?.maxDepth ?? 1}
-              activeDepth={activeNode?.depth ?? null}
-              activeNodeId={activeId}
-              activeIsHotspot={activeNode?.isHotspot ?? false}
-              label={sonarLabel}
-            />
-          </section>
+          <div className="cockpit-side">
+            <section className="panel sonar-panel" aria-labelledby="sonar-heading">
+              <h2 id="sonar-heading">Radial sonar</h2>
+              <div className="sonar-stage">
+                <VisualSonarCanvas
+                  analyser={engine.analyser}
+                  maxDepth={analysis?.maxDepth ?? 1}
+                  activeDepth={activeNode?.depth ?? null}
+                  activeNodeId={activeId}
+                  activeIsHotspot={activeNode?.isHotspot ?? false}
+                  label={sonarLabel}
+                />
+              </div>
+              <dl className="readout" data-testid="active-frame">
+                <div>
+                  <dt>Frame</dt>
+                  <dd>{activeNode ? activeNode.name : 'none'}</dd>
+                </div>
+                <div>
+                  <dt>Depth</dt>
+                  <dd>{activeNode ? activeNode.depth : '-'}</dd>
+                </div>
+                <div>
+                  <dt>Loop ticks</dt>
+                  <dd>{activeNode ? activeNode.loopTicks : '-'}</dd>
+                </div>
+                <div>
+                  <dt>State</dt>
+                  <dd>{activeNode ? (activeNode.limitExceeded ? 'Halted' : activeNode.exception !== null ? 'Fault' : activeNode.isHotspot ? 'Hotspot' : 'Healthy') : '-'}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <section className="panel" aria-labelledby="flame-heading">
+              <h2 id="flame-heading">Flame view</h2>
+              {analysis ? (
+                <FlameRadar roots={analysis.rootNodes} activeId={activeId} onSelect={(id) => onActiveChange(id, 'pointer')} />
+              ) : (
+                <p className="muted">The flame view appears here after you run a trace.</p>
+              )}
+            </section>
+          </div>
         </div>
+
+        <DiffCompareBar diff={diff} activeRun={activeRun} busy={busy} onCompare={() => void onCompare()} />
 
         <section className="panel" aria-labelledby="results-heading">
           <h2 id="results-heading">Trace results</h2>
-          <p data-testid="run-status" data-worker-ms={shown?.workerMs ?? ''} data-wall-ms={shown ? Math.round(shown.wallMs) : ''} data-watchdog={shown?.watchdog ? 'true' : 'false'}>
-            {busy ? 'Tracing…' : shown ? `${shown.label}: ${shown.language === 'cpuprofile' ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.` : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
+          <p
+            className="run-status"
+            data-testid="run-status"
+            data-worker-ms={shown?.workerMs ?? ''}
+            data-wall-ms={shown ? Math.round(shown.wallMs) : ''}
+            data-watchdog={shown?.watchdog ? 'true' : 'false'}
+          >
+            {busy
+              ? 'Tracing…'
+              : shown
+                ? `${shown.label}: ${shown.language === 'cpuprofile' ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.`
+                : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
           </p>
           {analysis && (
-            <p data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
+            <p className="summary" data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
               {analysis.diagnosticSummary}
             </p>
           )}
@@ -498,9 +561,12 @@ export default function App() {
             </p>
           )}
           {shown?.error && <p data-testid="user-error">User code error: {shown.error}</p>}
-          {runError && <p className="banner" data-testid="run-error">Run failed: {runError}</p>}
-          {diff && <p data-testid="diff-summary">Run A vs Run B: {diff.summary}</p>}
-          <p className="muted" data-testid="restart-count" data-restarts={restarts}>
+          {runError && (
+            <p className="banner" data-testid="run-error">
+              Run failed: {runError}
+            </p>
+          )}
+          <p className="muted restarts" data-testid="restart-count" data-restarts={restarts}>
             Circuit breaker restarts: {restarts}
           </p>
           {analysis ? (

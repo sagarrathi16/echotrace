@@ -9,8 +9,8 @@ interface Props {
   label: string;
 }
 
-const SIZE = 320;
-const BG = '#060a14';
+const SIZE = 420;
+const BG = '#040e12';
 
 function hashAngle(id: string): number {
   let h = 2166136261;
@@ -63,7 +63,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.beginPath();
         g.arc(cx, cx, r, 0, Math.PI * 2);
         g.lineWidth = active ? 4 : 1;
-        g.strokeStyle = active ? (s.activeIsHotspot ? '#ffb454' : '#7cc4ff') : '#2a3a5e';
+        g.strokeStyle = active ? (s.activeIsHotspot ? '#ffb547' : '#5ee6a8') : '#2f5568';
         g.stroke();
       }
 
@@ -73,7 +73,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.moveTo(cx, cx);
         g.arc(cx, cx, R, a - 0.28, a + 0.28);
         g.closePath();
-        g.fillStyle = s.activeIsHotspot ? 'rgba(255,180,84,0.45)' : 'rgba(124,196,255,0.35)';
+        g.fillStyle = s.activeIsHotspot ? 'rgba(255,181,71,0.42)' : 'rgba(94,230,168,0.3)';
         g.fill();
       }
 

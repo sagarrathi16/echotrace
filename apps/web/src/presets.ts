@@ -9,6 +9,8 @@ export interface Preset {
   label: string;
   language: ViewLanguage;
   source: string;
+  /** One plain sentence on what to listen for. */
+  brief: string;
 }
 
 /** The V8 profile is pretty-printed for display. It is the same data, so parsing the displayed text gives the same trace. */
@@ -20,22 +22,23 @@ export function prettyProfile(json: string): string {
 export const HUNT_PRESETS: Preset[] = ACOUSTIC_BUG_HUNTS.flatMap((h): Preset[] => {
   if (h.id === 'hunt1') {
     return [
-      { id: 'hunt1-a', label: 'Hunt 1: JS N+1 cart lookup (Run A)', language: 'javascript', source: h.source },
-      { id: 'hunt1-b', label: 'Hunt 1: patched Map lookup (Run B)', language: 'javascript', source: h.patchedSource ?? HUNT1_RUN_B_SOURCE },
+      { id: 'hunt1-a', label: 'Hunt 1: JS N+1 cart lookup (Run A)', language: 'javascript', source: h.source, brief: h.brief },
+      { id: 'hunt1-b', label: 'Hunt 1: patched Map lookup (Run B)', language: 'javascript', source: h.patchedSource ?? HUNT1_RUN_B_SOURCE, brief: 'The same cart priced through a Map index. It should sound quiet: no stutter.' },
     ];
   }
   const source = h.kind === 'profile' ? prettyProfile(h.source) : h.source;
-  return [{ id: h.id, label: `Hunt ${h.number}: ${h.title}`, language: h.language, source }];
+  return [{ id: h.id, label: `Hunt ${h.number}: ${h.title}`, language: h.language, source, brief: h.brief }];
 });
 
 export const PRESETS: Preset[] = [
   ...HUNT_PRESETS,
-  { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE },
-  { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n' },
+  { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE, brief: 'Healthy typed code. Expect soft, shallow plucks and no hotspot.' },
+  { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n', brief: 'An endless loop. The circuit breaker halts it at 5000 steps with a descending chime.' },
   {
     id: 'stress-regex',
     label: 'Stress: native regex (watchdog kills the Worker)',
     language: 'javascript',
     source: "/(a+)+$/.test('a'.repeat(40) + 'b');\n",
+    brief: 'Native work the tracer cannot see. The 2500 ms watchdog kills the Worker and starts a clean one.',
   },
 ];
