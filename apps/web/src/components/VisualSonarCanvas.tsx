@@ -10,7 +10,9 @@ interface Props {
 }
 
 const SIZE = 420;
-const BG = '#040e12';
+/** Spectrum-bar colour. The e2e tests count pixels of exactly this colour, so keep it distinct from the ring colours. */
+export const SPECTRUM = '#b8ffe0';
+const BG = '#07061a';
 
 function hashAngle(id: string): number {
   let h = 2166136261;
@@ -63,7 +65,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.beginPath();
         g.arc(cx, cx, r, 0, Math.PI * 2);
         g.lineWidth = active ? 4 : 1;
-        g.strokeStyle = active ? (s.activeIsHotspot ? '#ffb547' : '#5ee6a8') : '#2f5568';
+        g.strokeStyle = active ? (s.activeIsHotspot ? '#ff8a3d' : '#9aa8ff') : '#3a3670';
         g.stroke();
       }
 
@@ -73,7 +75,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.moveTo(cx, cx);
         g.arc(cx, cx, R, a - 0.28, a + 0.28);
         g.closePath();
-        g.fillStyle = s.activeIsHotspot ? 'rgba(255,181,71,0.42)' : 'rgba(94,230,168,0.3)';
+        g.fillStyle = s.activeIsHotspot ? 'rgba(255,138,61,0.42)' : 'rgba(154,168,255,0.3)';
         g.fill();
       }
 
@@ -97,7 +99,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.moveTo(cx + Math.cos(ang) * (R - len), cx + Math.sin(ang) * (R - len));
         g.lineTo(cx + Math.cos(ang) * R, cx + Math.sin(ang) * R);
         g.lineWidth = 3;
-        g.strokeStyle = '#8affc1';
+        g.strokeStyle = SPECTRUM;
         g.stroke();
       }
 
@@ -125,7 +127,7 @@ export function VisualSonarCanvas({ analyser, maxDepth, activeDepth, activeNodeI
         g.moveTo(cx, cx);
         g.lineTo(cx + Math.cos(sweep) * R, cx + Math.sin(sweep) * R);
         g.lineWidth = 1;
-        g.strokeStyle = 'rgba(138,255,193,0.5)';
+        g.strokeStyle = 'rgba(154,168,255,0.5)';
         g.stroke();
       }
     };

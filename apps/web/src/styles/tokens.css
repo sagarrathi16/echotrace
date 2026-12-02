@@ -1,0 +1,86 @@
+/*
+ * EchoTrace "sonar night" design tokens. See DESIGN.md at the repo root for the reasoning.
+ * Two band themes share semantic tokens (--bg, --fg, ...), so every component restyles by the band it sits in.
+ */
+:root {
+  color-scheme: dark;
+
+  /* raw palette */
+  --night: #0b0a1f;
+  --night-2: #14122e;
+  --night-3: #1d1a40;
+  --night-line: #3a3670;
+  --night-edge: #8c93d6;
+  --fog: #eceff8;
+  --fog-2: #dde2f3;
+  --ink: #14122e;
+  --ink-muted: #46466e;
+  --ping: #9aa8ff;
+  --ping-deep: #3a49d6;
+  --flare: #ff8a3d;
+  --flare-deep: #a63b05;
+  --rose: #ff5c7a;
+  --rose-deep: #b3173b;
+  --spectrum: #b8ffe0;
+
+  /* type */
+  --font-display: 'Anybody Variable', 'Arial Narrow', Impact, system-ui, sans-serif;
+  --font-body: 'Instrument Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* fluid scale */
+  --step--1: clamp(0.82rem, 0.8rem + 0.1vw, 0.9rem);
+  --step-0: clamp(1.02rem, 0.98rem + 0.2vw, 1.12rem);
+  --step-1: clamp(1.25rem, 1.15rem + 0.5vw, 1.55rem);
+  --step-2: clamp(1.6rem, 1.3rem + 1.4vw, 2.5rem);
+  --step-3: clamp(2.1rem, 1.5rem + 3vw, 4.1rem);
+  --step-hero: clamp(2.7rem, 1.2rem + 6.4vw, 6.6rem);
+
+  /* shape: different jobs get different radii on purpose */
+  --r-data: 4px;
+  --r-control: 10px;
+  --r-pill: 999px;
+  --r-shell: 28px;
+
+  --gutter: clamp(18px, 4vw, 56px);
+  --measure: 62ch;
+  --nav-h: 64px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* band defaults: night */
+  --bg: var(--night);
+  --bg-2: var(--night-2);
+  --bg-3: var(--night-3);
+  --fg: #eceff8;
+  --fg-muted: #b9bfe6;
+  --line: var(--night-line);
+  --edge: var(--night-edge);
+  --accent: var(--ping);
+  --accent-ink: #0b0a1f;
+  --hot: var(--flare);
+  --fault: var(--rose);
+  --focus: #ffd3b0;
+}
+
+.band-light {
+  color-scheme: light;
+  --bg: var(--fog);
+  --bg-2: #ffffff;
+  --bg-3: var(--fog-2);
+  --fg: var(--ink);
+  --fg-muted: var(--ink-muted);
+  --line: #c3c9e6;
+  --edge: #5b6196;
+  --accent: var(--ping-deep);
+  --accent-ink: #ffffff;
+  --hot: var(--flare-deep);
+  --fault: var(--rose-deep);
+  --focus: #1c2bb4;
+}
+
+@property --sweep {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}

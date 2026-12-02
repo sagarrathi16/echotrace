@@ -1,7 +1,7 @@
 import type { AriaTreeRowSpec, CallTreeNode } from '@echotrace/core';
 import { SIBLING_FOLD_LIMIT, buildTreeGridRows, foldParentId } from '@echotrace/core';
 import type { KeyboardEvent } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from './treegrid-nav';
 
 export const rowDomId = (id: string): string => `tg-row-${id}`;
@@ -41,8 +41,19 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
     [roots, expandedIds, activeId, unfoldedParents],
   );
 
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  // Keep the active row visible by scrolling the tree itself. scrollIntoView() would also scroll the whole page,
+  // dragging a visitor away from wherever they are (for example the hero) every time the cursor moves.
   useEffect(() => {
-    if (activeId) document.getElementById(rowDomId(activeId))?.scrollIntoView({ block: 'nearest' });
+    const grid = gridRef.current;
+    const row = activeId ? document.getElementById(rowDomId(activeId)) : null;
+    if (!grid || !row) return;
+    const header = grid.querySelector<HTMLElement>('.tg-header')?.offsetHeight ?? 0;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top < grid.scrollTop + header) grid.scrollTop = Math.max(0, top - header);
+    else if (bottom > grid.scrollTop + grid.clientHeight) grid.scrollTop = bottom - grid.clientHeight;
   }, [activeId]);
 
   /** Reveal the folded siblings under `row` and move focus to the first revealed frame. */
@@ -75,6 +86,7 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
 
   return (
     <div
+      ref={gridRef}
       id="trace-tree"
       className="treegrid"
       role="treegrid"

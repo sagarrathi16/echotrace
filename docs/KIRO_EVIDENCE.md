@@ -417,3 +417,47 @@ One earlier full run in this session had **1 failure**: the existing `20 rapid s
 - The audio has not been auditioned on real mono speakers (`ffmpeg -ac 1`).
 - Demo video (`<= 3:00`, mono) and the Devpost submission, `>= 3 h` before Fri Dec 4, 2:00 PM PST.
 - The `Cross-Origin-Opener-Policy: same-origin` header is set; nothing in the app needs cross-origin popups, but it is worth knowing if you later embed the site.
+
+---
+
+## Wave 4c Evidence: story-driven redesign of the whole UI (`2026-12-02`, ~18:00-20:00 IST, Windows / PowerShell)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `/frontend-design` + `/frontend-a11y` + `/frontend-ship` conventions. The previous UI was one dark dashboard; the brief was a page a non-technical visitor understands in one scroll. Design language is written down in [`DESIGN.md`](../DESIGN.md). Every number below was measured in this session.
+
+### What was built
+
+- **Order of the page:** hero (what it is, one button that plays a real bug then its fix), What it does (four sounds laid out as audio lanes), Who it is for, How it works (pinned step list with three pictures), Try it (the live console, now with three story cards, a "What am I looking at?" legend and a 3-step guide), keyboard map + numbers + formats ribbon, FAQ, footer.
+- **Look:** "sonar night". Indigo night bands and cool fog bands alternate, separated by a drifting sine edge. Display type is Anybody (variable width), body is Instrument Sans, code is JetBrains Mono, all self-hosted. Palette: periwinkle for calm, orange for the anomaly and the main action, rose only for faults.
+- **Motion (all from one idea, the ping):** the hero headline is a variable-width typeface whose width follows the real analyser level; a canvas radar with a sweeping beam, pings and labelled blips; a magnetic hero button; pointer-follow spotlight on lanes and rows; sticky step story driven by scroll position; count-up numbers; a marquee of formats; a light sliding along the console edge; a Ctrl+K command palette (cmdk in a Radix dialog); Radix accordions for the FAQ and the legend. Reveals move elements but never fade text, and everything ambient stops for reduced motion.
+- **Libraries added (exact pins):** `lucide-react@1.86.0`, `@radix-ui/react-accordion@1.3.1`, `cmdk@1.1.1`, `@fontsource-variable/anybody@5.3.0`, `@fontsource-variable/instrument-sans@5.3.0`; reused `motion` and `@radix-ui/react-dialog`; removed `@fontsource-variable/bricolage-grotesque`. The patterns from Aceternity UI, Magic UI, React Bits, Raycast and the ElevenLabs DESIGN.md were re-implemented in plain CSS + Motion rather than copied (those kits are Tailwind-based and the best blocks are paid). `superdesign.dev/library` and the Magic UI component pages render client-side, so my fetch tool saw only their metadata; the references actually read were the ElevenLabs and Raycast DESIGN.md files, the Aceternity component list, React Bits, Motion's scroll docs and the awesome-design-md index.
+- **Contracts kept:** every id and test id the 80 earlier tests use is unchanged. Two deliberate edits to tests: the radar spectrum colour constant (now `#b8ffe0`) and the self-hosted font names.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `npm test` | exit `0`: 20 files, **202 tests** |
+| `npx playwright test` (`CI=1`, shipped CSP, live CDN) | **94 passed, 0 skipped, 0 flaky** in 401.6 s (80 before + **14 new** in `tests/e2e/landing.spec.ts`) |
+| New spec covers | single `h1`, no skipped heading levels, three landmarks; skip link is the first Tab stop; nav links move focus; stats readable by assistive tech; Ctrl+K palette (filter, run, jump, Escape, axe); hero "Hear a bug, then its fix" with `--amp > 0` and the slow/fixed captions; each "Hear it" button; FAQ and legend by keyboard; story cards; reduced motion (0 running animations); axe at desktop and 390 px with 0 horizontal overflow; phone menu |
+| `verify:kiro --offline-fallback` | exit `0` |
+| Bundle | JS 699.5 kB (224.6 kB gzip), CSS 38.1 kB (11.0 kB gzip); about 231 KB transferred before fonts swap in |
+| Live smoke (`npm run smoke:live`, https://echotrace-7yf.pages.dev) | **14 of 14**; Hunt 1 in-Worker 12 ms, axe 0 critical/serious, 0 CSP violations, Pyodide `Ready`, FCP 1312 ms on that run (444 ms, 752 ms and 1312 ms on three live runs; budget 2000 ms) |
+
+### Defects and findings caught while building
+
+1. **Search button had no usable accessible name** once its label was hidden on phones, then its name did not contain its visible text (WCAG 2.5.3, axe `label-content-name-mismatch`, which failed 10 existing axe tests). Fixed: `aria-label="Search and actions Ctrl K"` and a real space between label and key cap.
+2. **Frame rate collapsed to about 15 fps during playback** (median frame 66.7 ms, p95 83-100 ms), which made the cursor-lockstep test report 1.7 s of lag. Measured by disabling effects one at a time: only the animated border-beam (a gradient angle changing every frame around a very tall element) was responsible. Replaced with a static edge plus a `transform`-only light: median frame **16.7 ms (60 fps)**, the same as with every animation off.
+3. **Page sections re-rendered on every audio cue** because the whole page now lives inside `App`. Static sections are memoised with stable callbacks.
+4. **The call tree scrolled the whole page.** `scrollIntoView` on the active row dragged visitors from the hero to the demo (scrollY 0 to 8100 right after "Hear a bug"), which also paused the hero animation. The tree now scrolls only its own container. This bug could not exist in the old single-screen layout.
+5. **Radar flat-under-Mute check flaked** (1 in 3): the analyser smooths over time, so a few spectrum bars from the unmuted run were still fading when the muted run began. Separately, the first redesign counted 122-124 radar pixels at idle (before any audio); the old spectrum colour sat close to blends of the white waveform ring with the periwinkle ring (an inference from the colours, not something I isolated). The spectrum colour moved to a value those blends cannot reach, and the test now waits for the radar to settle flat after Mute, then asserts it stays flat during a muted run. 12 of 12 repeats pass.
+6. **"Playing Run A" never showed**: `activeRun` was only set when the first Run B cue arrived, so the before/after bar said "Playback idle" during the whole slow half. Now set when playback starts (also true for compare-previous).
+7. **Headline lost its spaces** between lines for assistive tech and copy-paste ("Hear whatyour codeis doing."). Added real spaces.
+8. **Phone layout overflowed by 13 px** (nav buttons). Fixed; the narrow-viewport test and the new axe-at-390 test pass.
+9. **Tooling:** the editor removes unused imports on save, so an import added before its JSX existed vanished; imports are now added after the markup that uses them. Also a leftover local server on port 4173 once blocked Playwright (stopped by process id).
+10. One full-suite run failed `AC-008` (burst took 2.7 s against 2 s) and the page was running at 15 fps at that moment; after fix 2 it is back to about 1.8 s.
+
+### Honest notes
+
+- This is a visual redesign judged by screenshots plus the tests above. I looked at desktop and 390 px captures of every section; I have not had it reviewed by a person who uses a screen reader, and the sticky-step story and spotlight are best judged by eye.
+- The hero radar blips are decorative (labelled `main`, `loadCart`, `render`, `format`, `priceCart`), not a trace; the text beside it says the real run is the button.
+- Audio is still unauditioned on real mono speakers, and the demo video and Devpost submission are still open (T4.2).

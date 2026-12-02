@@ -1,9 +1,13 @@
-import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource-variable/anybody/wdth.css';
+import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
 import { MotionConfig } from 'motion/react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import './styles.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/site.css';
+import './styles/console.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root');

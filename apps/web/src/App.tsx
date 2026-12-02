@@ -7,6 +7,8 @@ import {
   scheduleDiffPlayback,
   sonifyAnalysis,
 } from '@echotrace/core';
+import * as Accordion from '@radix-ui/react-accordion';
+import { Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SpeechQueue } from './audio/speech-queue';
 import { AudioEngine } from './audio/webaudio-engine';
@@ -27,6 +29,13 @@ import type { IngestKind } from './ingest';
 import { importNote, ingestProfileText, isProfileKind } from './ingest';
 import type { ViewLanguage } from './presets';
 import { PRESETS } from './presets';
+import { CommandPalette } from './site/CommandPalette';
+import type { PaletteAction } from './site/CommandPalette';
+import { Hero } from './site/Hero';
+import { Faq, Keys, SiteFooter } from './site/More';
+import { SiteNav, goTo } from './site/Nav';
+import { How, What, Who } from './site/Story';
+import { WaveEdge } from './site/ui';
 import type { PyodideStatus } from './workers/protocol';
 import { RunFailure } from './workers/protocol';
 import { createTracerPool } from './workers/tracer-pool';
@@ -90,6 +99,13 @@ function previewOf(text: string, bytes: number): string {
   return `${text.slice(0, PREVIEW_CHARS)}\n\n... Preview truncated. The full ${bytes.toLocaleString('en-US')} bytes are parsed when you run.\n`;
 }
 
+/** Plain-language picks shown above the full preset list. The ids match PRESETS. */
+const HUNT_CARDS = [
+  { id: 'hunt1-a', title: 'The slow shopping cart', text: 'A cart that searches the whole catalogue again for every item. Listen for the stutter.' },
+  { id: 'hunt2', title: 'The runaway loop', text: 'Python that never ends. Watch EchoTrace stop it safely and play a stop chime.' },
+  { id: 'hunt3', title: 'A real slow-down file', text: 'A recorded Chrome profile of a slow checkout. Land on the slowest function.' },
+] as const;
+
 const isTypingTarget = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 
@@ -108,6 +124,8 @@ export default function App() {
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [shown, setShown] = useState<RunView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [diff, setDiff] = useState<TraceDiffResult | null>(null);
@@ -311,6 +329,7 @@ export default function App() {
       if (diagRef.current) diagRef.current.lastSchedule = schedule;
       diagRef.current?.cursorLog.splice(0);
       setPlaying(true);
+      setHasPlayed(true);
       await engine.play(schedule, {
         onCue: handleCue,
         onEnd: () => {
@@ -345,6 +364,7 @@ export default function App() {
       setDiffLabel('Run A vs Run B');
       speech.push(`Run A versus Run B. ${d.summary}`);
       currentRunRef.current = 'A';
+      setActiveRun('A');
       await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
@@ -371,6 +391,7 @@ export default function App() {
       adopt(a);
       speech.push(`Previous run versus current run. ${d.summary}`);
       currentRunRef.current = 'A';
+      setActiveRun('A');
       await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
@@ -525,6 +546,69 @@ export default function App() {
     [engine],
   );
 
+  /** Select a bundled program, run it for real, and play it. Used by the "Hear it" buttons on the story sections. */
+  const listenTo = useCallback(
+    async (id: string) => {
+      const p = PRESETS.find((x) => x.id === id);
+      if (!p) return;
+      stop();
+      importedRef.current = null;
+      setImportName(null);
+      setImportError(null);
+      setImportStatus(null);
+      setPresetId(id);
+      setLanguage(p.language);
+      setSource(p.source);
+      setBusy(true);
+      setRunError(null);
+      setDiff(null);
+      compareRef.current = null;
+      try {
+        const view = await execute('Run', p.language, p.source);
+        adopt(view);
+        if (!isProfileKind(view.language)) {
+          setPreviousRun(lastRunRef.current);
+          lastRunRef.current = view;
+        }
+        speech.push(view.analysis.diagnosticSummary);
+        currentRunRef.current = null;
+        await startPlayback(view.schedule);
+      } catch (err) {
+        const message = err instanceof RunFailure ? (err.line ? `${err.message} (line ${err.line})` : err.message) : err instanceof Error ? err.message : String(err);
+        setRunError(message);
+        speech.push(`Run failed: ${message}`);
+      } finally {
+        setBusy(false);
+        setRestarts(pool.js.restartCount + pool.python.restartCount);
+      }
+    },
+    [adopt, execute, pool, speech, startPlayback, stop],
+  );
+
+  // Stable identities, so the memoised page sections do not re-render on every playback cue.
+  const onListen = useCallback((id: string) => void listenTo(id), [listenTo]);
+  const getAnalyser = useCallback(() => engine.analyser, [engine]);
+  const onHear = useCallback(() => void onCompare(), [onCompare]);
+  const onLearn = useCallback(() => goTo('what'), []);
+  const onOpenPalette = useCallback(() => setPaletteOpen(true), []);
+
+  const paletteActions: PaletteAction[] = [
+    { id: 'go-what', label: 'Go to: What it does', group: 'Go to', run: () => goTo('what') },
+    { id: 'go-who', label: 'Go to: Who it is for', group: 'Go to', run: () => goTo('who') },
+    { id: 'go-how', label: 'Go to: How it works', group: 'Go to', run: () => goTo('how') },
+    { id: 'go-try', label: 'Go to: Try it yourself', group: 'Go to', run: () => goTo('try') },
+    { id: 'go-keys', label: 'Go to: Keyboard shortcuts', group: 'Go to', run: () => goTo('keys') },
+    { id: 'go-faq', label: 'Go to: Questions (FAQ)', group: 'Go to', run: () => goTo('faq') },
+    { id: 'do-hear', label: 'Hear a bug, then its fix', group: 'Do', disabled: busy, run: () => void onCompare() },
+    { id: 'do-run', label: 'Run the trace', group: 'Do', disabled: busy, run: () => void onRun() },
+    { id: 'do-play', label: 'Play the sound again', group: 'Do', disabled: !shown || playing, run: () => void onPlay() },
+    { id: 'do-stop', label: 'Stop the sound', group: 'Do', disabled: !playing, run: stop },
+    { id: 'do-eyes', label: eyesFree ? 'Turn off blindfold mode' : 'Turn on blindfold mode', group: 'Do', run: toggleEyesFree },
+    { id: 'do-speech', label: speechOn ? 'Turn spoken summaries off' : 'Turn spoken summaries on', group: 'Do', run: toggleSpeech },
+    { id: 'do-mute', label: muteAll ? 'Unmute all sound' : 'Mute all sound', group: 'Do', run: toggleMute },
+    { id: 'do-export', label: 'Export bugfix.md', group: 'Do', disabled: !shown, run: () => document.getElementById('bugfix-button')?.click() },
+  ];
+
   const analysis = shown?.analysis ?? null;
   const activeNode = activeId ? nodeIndex.get(activeId) : undefined;
   const sonarLabel = activeNode
@@ -534,208 +618,296 @@ export default function App() {
   const hunt = PRESETS.find((p) => p.id === presetId);
   const hasProfileLines = !isProfile;
 
+  const heroPlaying = playing;
+
   return (
     <>
+      <a className="skip-link" href="#main">
+        Skip to main content
+      </a>
       <a className="skip-link" href="#trace-tree">
         Skip to trace tree
       </a>
-      <header className="app-header">
-        <div className="brand">
-          <h1>EchoTrace: Acoustic Code Sonar</h1>
-          <p className="brand-line">Hear where the time goes, then walk the call tree with the keyboard.</p>
-        </div>
-        <div className="header-tools">
-          <div className="mode-group" role="group" aria-label="Listening modes">
-            <button type="button" id="eyes-free-toggle" className="btn btn-mode" aria-pressed={eyesFree} onClick={toggleEyesFree}>
-              Eyes-Free Challenge Mode (B)
-            </button>
-            <button type="button" id="speech-toggle" className="btn btn-mode" aria-pressed={speechOn} onClick={toggleSpeech}>
-              {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
-            </button>
-            <button type="button" id="mute-toggle" className="btn btn-mode" aria-pressed={muteAll} onClick={toggleMute}>
-              Mute All Audio (M)
-            </button>
-          </div>
-          <PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />
-        </div>
-      </header>
+      <SiteNav onOpenPalette={onOpenPalette} />
 
-      <main>
-        <section className="panel hunt-panel" aria-label="Trace controls">
-          <div className="hunt-pick">
-            <div className="field">
-              <label htmlFor="preset-select">Acoustic Bug Hunt</label>
-              <select id="preset-select" aria-describedby="hunt-brief" value={presetId} onChange={(e) => onPreset(e.target.value)}>
-                {PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-                {importName && <option value="import">{`Imported: ${importName}`}</option>}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="language-select">Language</label>
-              <select id="language-select" value={language} disabled={isProfile} onChange={(e) => setLanguage(e.target.value as ViewLanguage)}>
-                {isProfileKind(language) && <option value={language}>{PROFILE_LABEL[language]}</option>}
-                <option value="javascript">JavaScript</option>
-                <option value="typescript">TypeScript</option>
-                <option value="python" disabled={py.state === 'offline'}>
-                  {py.state === 'offline' ? 'Python (offline)' : 'Python'}
-                </option>
-              </select>
-            </div>
-            <p className="hunt-brief" id="hunt-brief" data-testid="hunt-brief">
-              {hunt?.brief ?? (isProfile ? 'Imported data is read-only. Run parses it again; the tree and sonar show where the samples or frames pile up.' : 'Edit the code, then run a trace.')}
-            </p>
-          </div>
-          <div className="transport">
-            <button
-              type="button"
-              id="run-button"
-              className="btn btn-primary"
-              title="Run trace (Ctrl+Enter)"
-              aria-keyshortcuts="Control+Enter"
-              onClick={() => void onRun()}
-              disabled={busy}
-            >
-              {busy ? 'Tracing…' : 'Run trace'}
-            </button>
-            <button type="button" id="play-button" className="btn" onClick={() => void onPlay()} disabled={!shown || playing}>
-              Play sound
-            </button>
-            <button type="button" id="stop-button" className="btn" onClick={stop} disabled={!playing}>
-              Stop
-            </button>
-            <BugfixDrawer analysis={analysis} />
-          </div>
-        </section>
-
-        <ProfileDropzone onText={onImportText} onReject={onImportReject} error={importError} status={importStatus} />
-
-        <div className="cockpit">
-          <CodeEditorPane
-            source={source}
-            onChange={setSource}
-            activeLine={hasProfileLines ? activeLine : null}
-            culpritLine={culpritLine}
-            veiled={eyesFree}
-            readOnly={isProfile}
-            onRun={() => {
-              if (!busy) void onRun();
-            }}
-            {...(isProfileKind(language) ? { note: importNote(language) } : {})}
-          >
-            {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
-          </CodeEditorPane>
-
-          <div className="cockpit-side">
-            <section className="panel sonar-panel" aria-labelledby="sonar-heading">
-              <h2 id="sonar-heading">Radial sonar</h2>
-              <div className="sonar-stage">
-                <VisualSonarCanvas
-                  analyser={engine.analyser}
-                  maxDepth={analysis?.maxDepth ?? 1}
-                  activeDepth={activeNode?.depth ?? null}
-                  activeNodeId={activeId}
-                  activeIsHotspot={activeNode?.isHotspot ?? false}
-                  label={sonarLabel}
-                />
-              </div>
-              <dl className="readout" data-testid="active-frame">
-                <div>
-                  <dt>Frame</dt>
-                  <dd>{activeNode ? activeNode.name : 'none'}</dd>
-                </div>
-                <div>
-                  <dt>Depth</dt>
-                  <dd>{activeNode ? activeNode.depth : '-'}</dd>
-                </div>
-                <div>
-                  <dt>Loop ticks</dt>
-                  <dd>{activeNode ? activeNode.loopTicks : '-'}</dd>
-                </div>
-                <div>
-                  <dt>State</dt>
-                  <dd>{activeNode ? (activeNode.limitExceeded ? 'Halted' : activeNode.exception !== null ? 'Fault' : activeNode.isHotspot ? 'Hotspot' : 'Healthy') : '-'}</dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="panel" aria-labelledby="flame-heading">
-              <h2 id="flame-heading">Flame view</h2>
-              {analysis ? (
-                <FlameRadar roots={analysis.rootNodes} activeId={activeId} onSelect={(id) => onActiveChange(id, 'pointer')} />
-              ) : (
-                <p className="muted">The flame view appears here after you run a trace.</p>
-              )}
-            </section>
-          </div>
-        </div>
-
-        <DiffCompareBar
-          diff={diff}
-          label={diffLabel}
+      <main id="main">
+        <Hero
+          getAnalyser={getAnalyser}
+          playing={heroPlaying}
           activeRun={activeRun}
+          hasPlayed={hasPlayed}
           busy={busy}
-          canComparePrevious={previousRun !== null}
-          onCompare={() => void onCompare()}
-          onComparePrevious={() => void onComparePrevious()}
+          onHear={onHear}
+          onLearn={onLearn}
         />
+        <What busy={busy} onListen={onListen} />
+        <Who />
+        <How />
 
-        <section className="panel" aria-labelledby="results-heading">
-          <h2 id="results-heading">Trace results</h2>
-          <p
-            className="run-status"
-            data-testid="run-status"
-            data-worker-ms={shown?.workerMs ?? ''}
-            data-wall-ms={shown ? Math.round(shown.wallMs) : ''}
-            data-watchdog={shown?.watchdog ? 'true' : 'false'}
-          >
-            {busy
-              ? 'Tracing…'
-              : shown
-                ? `${shown.label}: ${isProfileKind(shown.language) ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.`
-                : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
-          </p>
-          {analysis && (
-            <p className="summary" data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
-              {analysis.diagnosticSummary}
-            </p>
-          )}
-          {analysis?.haltedByLimit && (
-            <p className="banner" data-testid="limit-banner">
-              TraceLimitExceeded: execution was halted by the circuit breaker (maxSteps 5000, timeoutMs 2500).
-            </p>
-          )}
-          {shown?.error && <p data-testid="user-error">User code error: {shown.error}</p>}
-          {runError && (
-            <p className="banner" data-testid="run-error">
-              Run failed: {runError}
-            </p>
-          )}
-          <p className="muted restarts" data-testid="restart-count" data-restarts={restarts}>
-            Circuit breaker restarts: {restarts}
-          </p>
-          {analysis ? (
-            <TraceTreeGrid
-              roots={analysis.rootNodes}
-              expandedIds={expanded}
-              activeId={activeId}
-              onActiveChange={onActiveChange}
-              onToggle={onToggle}
-              onActivate={onActivate}
-              onAnnounce={(text) => speech.push(text)}
-            />
-          ) : (
-            <p id="trace-tree" className="muted" tabIndex={-1}>
-              The call tree appears here after you run a trace.
-            </p>
-          )}
+        <section id="try" className="band try" aria-labelledby="try-title">
+          <WaveEdge />
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="try-title">Now try it yourself.</h2>
+              <p>This is the real engine, running in your browser, not a recording. Pick a story, press Run, then listen and look.</p>
+            </div>
+            <ol className="try-guide" aria-label="How to use the demo">
+              <li>
+                <b>Pick a story</b>
+                <span>Choose one of the three below, or paste your own code.</span>
+              </li>
+              <li>
+                <b>Run, then Play</b>
+                <span>Run traces the code. Play lets you hear it.</span>
+              </li>
+              <li>
+                <b>Look and listen</b>
+                <span>Follow the radar, or walk the call tree with the arrow keys.</span>
+              </li>
+            </ol>
+
+            <div className="console">
+              <div className="console-bar">
+                <div className="mode-group" role="group" aria-label="Listening modes">
+                  <button type="button" id="eyes-free-toggle" className="btn btn-mode" aria-pressed={eyesFree} onClick={toggleEyesFree}>
+                    Eyes-Free Challenge Mode (B)
+                  </button>
+                  <button type="button" id="speech-toggle" className="btn btn-mode" aria-pressed={speechOn} onClick={toggleSpeech}>
+                    {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
+                  </button>
+                  <button type="button" id="mute-toggle" className="btn btn-mode" aria-pressed={muteAll} onClick={toggleMute}>
+                    Mute All Audio (M)
+                  </button>
+                </div>
+                <PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />
+              </div>
+
+              <section className="panel hunt-panel" aria-label="Trace controls">
+                <ul className="hunt-cards">
+                  {HUNT_CARDS.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="hunt-card" aria-pressed={presetId === c.id} onClick={() => onPreset(c.id)}>
+                        <b>{c.title}</b>
+                        <span>{c.text}</span>
+                        <span className="hunt-state">{presetId === c.id ? 'Selected' : 'Choose this story'}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="hunt-pick">
+                  <div className="field">
+                    <label htmlFor="preset-select">Acoustic Bug Hunt</label>
+                    <select id="preset-select" aria-describedby="hunt-brief" value={presetId} onChange={(e) => onPreset(e.target.value)}>
+                      {PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                      {importName && <option value="import">{`Imported: ${importName}`}</option>}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="language-select">Language</label>
+                    <select id="language-select" value={language} disabled={isProfile} onChange={(e) => setLanguage(e.target.value as ViewLanguage)}>
+                      {isProfileKind(language) && <option value={language}>{PROFILE_LABEL[language]}</option>}
+                      <option value="javascript">JavaScript</option>
+                      <option value="typescript">TypeScript</option>
+                      <option value="python" disabled={py.state === 'offline'}>
+                        {py.state === 'offline' ? 'Python (offline)' : 'Python'}
+                      </option>
+                    </select>
+                  </div>
+                  <p className="hunt-brief" id="hunt-brief" data-testid="hunt-brief">
+                    {hunt?.brief ?? (isProfile ? 'Imported data is read-only. Run parses it again; the tree and sonar show where the samples or frames pile up.' : 'Edit the code, then run a trace.')}
+                  </p>
+                </div>
+                <div className="transport">
+                  <button
+                    type="button"
+                    id="run-button"
+                    className="btn btn-primary"
+                    title="Run trace (Ctrl+Enter)"
+                    aria-keyshortcuts="Control+Enter"
+                    onClick={() => void onRun()}
+                    disabled={busy}
+                  >
+                    {busy ? 'Tracing…' : 'Run trace'}
+                  </button>
+                  <button type="button" id="play-button" className="btn" onClick={() => void onPlay()} disabled={!shown || playing}>
+                    Play sound
+                  </button>
+                  <button type="button" id="stop-button" className="btn" onClick={stop} disabled={!playing}>
+                    Stop
+                  </button>
+                  <BugfixDrawer analysis={analysis} />
+                </div>
+              </section>
+
+              <Accordion.Root type="single" collapsible className="legend">
+                <Accordion.Item value="legend">
+                  <Accordion.Header>
+                    <Accordion.Trigger className="legend-trigger">
+                      What am I looking at?
+                      <Plus size={22} aria-hidden="true" />
+                    </Accordion.Trigger>
+                  </Accordion.Header>
+                  <Accordion.Content>
+                    <dl className="legend-body">
+                      <div>
+                        <dt>Source code</dt>
+                        <dd>The program that ran. An amber bar follows the line being played. A red hatched bar marks the culprit.</dd>
+                      </div>
+                      <div>
+                        <dt>Radial sonar</dt>
+                        <dd>Each ring is one level of nesting. The spectrum around the edge is the live sound. Amber means a hotspot.</dd>
+                      </div>
+                      <div>
+                        <dt>Flame view</dt>
+                        <dd>Wider bars did more work. Select a bar to jump to it in the call tree.</dd>
+                      </div>
+                      <div>
+                        <dt>Call tree</dt>
+                        <dd>Every call that happened, as a tree you can walk with the keyboard. Alt and Down arrow jumps to the next hotspot.</dd>
+                      </div>
+                    </dl>
+                  </Accordion.Content>
+                </Accordion.Item>
+              </Accordion.Root>
+
+              <ProfileDropzone onText={onImportText} onReject={onImportReject} error={importError} status={importStatus} />
+
+              <div className="cockpit">
+                <CodeEditorPane
+                  source={source}
+                  onChange={setSource}
+                  activeLine={hasProfileLines ? activeLine : null}
+                  culpritLine={culpritLine}
+                  veiled={eyesFree}
+                  readOnly={isProfile}
+                  onRun={() => {
+                    if (!busy) void onRun();
+                  }}
+                  {...(isProfileKind(language) ? { note: importNote(language) } : {})}
+                >
+                  {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
+                </CodeEditorPane>
+
+                <div className="cockpit-side">
+                  <section className="panel sonar-panel" aria-labelledby="sonar-heading">
+                    <h3 id="sonar-heading">Radial sonar</h3>
+                    <div className="sonar-stage">
+                      <VisualSonarCanvas
+                        analyser={engine.analyser}
+                        maxDepth={analysis?.maxDepth ?? 1}
+                        activeDepth={activeNode?.depth ?? null}
+                        activeNodeId={activeId}
+                        activeIsHotspot={activeNode?.isHotspot ?? false}
+                        label={sonarLabel}
+                      />
+                    </div>
+                    <dl className="readout" data-testid="active-frame">
+                      <div>
+                        <dt>Frame</dt>
+                        <dd>{activeNode ? activeNode.name : 'none'}</dd>
+                      </div>
+                      <div>
+                        <dt>Depth</dt>
+                        <dd>{activeNode ? activeNode.depth : '-'}</dd>
+                      </div>
+                      <div>
+                        <dt>Loop ticks</dt>
+                        <dd>{activeNode ? activeNode.loopTicks : '-'}</dd>
+                      </div>
+                      <div>
+                        <dt>State</dt>
+                        <dd>{activeNode ? (activeNode.limitExceeded ? 'Halted' : activeNode.exception !== null ? 'Fault' : activeNode.isHotspot ? 'Hotspot' : 'Healthy') : '-'}</dd>
+                      </div>
+                    </dl>
+                  </section>
+
+                  <section className="panel" aria-labelledby="flame-heading">
+                    <h3 id="flame-heading">Flame view</h3>
+                    {analysis ? (
+                      <FlameRadar roots={analysis.rootNodes} activeId={activeId} onSelect={(id) => onActiveChange(id, 'pointer')} />
+                    ) : (
+                      <p className="muted">The flame view appears here after you run a trace.</p>
+                    )}
+                  </section>
+                </div>
+              </div>
+
+              <DiffCompareBar
+                diff={diff}
+                label={diffLabel}
+                activeRun={activeRun}
+                busy={busy}
+                canComparePrevious={previousRun !== null}
+                onCompare={() => void onCompare()}
+                onComparePrevious={() => void onComparePrevious()}
+              />
+
+              <section className="panel" aria-labelledby="results-heading">
+                <h3 id="results-heading">Trace results</h3>
+                <p
+                  className="run-status"
+                  data-testid="run-status"
+                  data-worker-ms={shown?.workerMs ?? ''}
+                  data-wall-ms={shown ? Math.round(shown.wallMs) : ''}
+                  data-watchdog={shown?.watchdog ? 'true' : 'false'}
+                >
+                  {busy
+                    ? 'Tracing…'
+                    : shown
+                      ? `${shown.label}: ${isProfileKind(shown.language) ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.`
+                      : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
+                </p>
+                {analysis && (
+                  <p className="summary" data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
+                    {analysis.diagnosticSummary}
+                  </p>
+                )}
+                {analysis?.haltedByLimit && (
+                  <p className="banner" data-testid="limit-banner">
+                    TraceLimitExceeded: execution was halted by the circuit breaker (maxSteps 5000, timeoutMs 2500).
+                  </p>
+                )}
+                {shown?.error && <p data-testid="user-error">User code error: {shown.error}</p>}
+                {runError && (
+                  <p className="banner" data-testid="run-error">
+                    Run failed: {runError}
+                  </p>
+                )}
+                <p className="muted restarts" data-testid="restart-count" data-restarts={restarts}>
+                  Circuit breaker restarts: {restarts}
+                </p>
+                {analysis ? (
+                  <TraceTreeGrid
+                    roots={analysis.rootNodes}
+                    expandedIds={expanded}
+                    activeId={activeId}
+                    onActiveChange={onActiveChange}
+                    onToggle={onToggle}
+                    onActivate={onActivate}
+                    onAnnounce={(text) => speech.push(text)}
+                  />
+                ) : (
+                  <p id="trace-tree" className="muted" tabIndex={-1}>
+                    The call tree appears here after you run a trace.
+                  </p>
+                )}
+              </section>
+
+              <LiveTranscript announcement={announcement} entries={entries} />
+            </div>
+          </div>
         </section>
 
-        <LiveTranscript announcement={announcement} entries={entries} />
+        <Keys />
+        <Faq />
       </main>
+
+      <SiteFooter />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} />
     </>
   );
 }

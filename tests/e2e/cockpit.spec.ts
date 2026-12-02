@@ -167,7 +167,11 @@ test.describe('Cockpit accessibility', () => {
     await openApp(page);
     await page.evaluate(() => document.fonts.ready);
     const families = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family));
-    expect(families.join(' ')).toMatch(/Bricolage Grotesque/);
+    const loaded = families.join(' ');
+    // All three typefaces are self-hosted (display, body, code) and none is fetched from a font CDN.
+    expect(loaded).toMatch(/Anybody/);
+    expect(loaded).toMatch(/Instrument Sans/);
+    expect(loaded).toMatch(/JetBrains Mono/);
     expect(external).toEqual([]);
   });
 });

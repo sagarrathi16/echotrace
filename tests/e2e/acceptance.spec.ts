@@ -410,6 +410,9 @@ test.describe('AC-006 live radar, mute, and REQ-03.5 lockstep cursor', () => {
     // --- Mute All (M): the same playback now leaves the radar flat. ---
     await page.keyboard.press('m');
     await expect(page.locator('#mute-toggle')).toHaveAttribute('aria-pressed', 'true');
+    // The analyser smooths over time, so bars from the unmuted run fade for a moment. Muting must bring the radar to flat...
+    await expect.poll(() => spectrumPixels(page), { timeout: 5000, message: 'radar settles flat after Mute' }).toBe(0);
+    // ...and it must stay flat while a muted run plays.
     await page.locator('#play-button').click();
     let mutedSpectrum = 0;
     const mutedDeadline = Date.now() + 30_000;

@@ -34,7 +34,7 @@ export function DiffCompareBar({ diff, label, activeRun, busy, canComparePreviou
     <section className="panel diff-bar" aria-labelledby="diff-heading">
       <div className="diff-head">
         <div>
-          <h2 id="diff-heading">Before and after</h2>
+          <h3 id="diff-heading">Before and after</h3>
           <p className="muted diff-lede">Hear the slow lookup (Run A), a short pause, then the patched Map lookup (Run B). Or edit your code, run it again, and compare it with the run before.</p>
         </div>
         <div className="diff-actions">

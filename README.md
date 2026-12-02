@@ -4,7 +4,7 @@
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
 > **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
-> **Current Status:** App, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed). The demo video and Devpost submission are the remaining steps.
+> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
 
 ---
 
@@ -105,7 +105,7 @@ echotrace/
 ├── scripts/verify-kiro.mjs     # Cross-platform Kiro verification & hook gate script
 ├── scripts/serve-dist.mjs      # Serves apps/web/dist with the same _headers Cloudflare Pages applies (used by Playwright)
 ├── scripts/smoke-live.mjs      # Smoke test of a deployed URL (headers, Workers, Pyodide, axe)
-├── AGENTS.md                   # Root Kiro working agreement
+├── AGENTS.md                   # Root Kiro working agreement`n├── DESIGN.md                   # Visual design language (palette, type, motion, accessibility rules)
 ├── KIRO_HANDOFF.md             # Wave 0–4 orchestration, skills, and model guide
 ├── app.json                    # Kiro Crew App manifest
 ├── LICENSE                     # MIT License

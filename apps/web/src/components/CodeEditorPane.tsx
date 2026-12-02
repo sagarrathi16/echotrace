@@ -49,7 +49,7 @@ export function CodeEditorPane({ source, onChange, activeLine, culpritLine = nul
   return (
     <section className="panel editor-panel" aria-labelledby="editor-heading">
       <div className="panel-head">
-        <h2 id="editor-heading">{readOnly ? 'Profile data (read-only)' : 'Source code'}</h2>
+        <h3 id="editor-heading">{readOnly ? 'Profile data (read-only)' : 'Source code'}</h3>
         <div className="chip-row">
           {culpritLine !== null && !veiled && (
             <span className="chip chip-culprit" data-testid="culprit-line-label">

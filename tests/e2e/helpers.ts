@@ -127,7 +127,7 @@ export async function seriousAxeViolations(page: Page, label: string): Promise<s
     .map((v) => `[${label}] ${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
 }
 
-/** Canvas pixels that match the radar spectrum-bar color (#8affc1); 0 means the radar is flat. */
+/** Canvas pixels that match the radar spectrum-bar color (#b8ffe0); 0 means the radar is flat. */
 export async function spectrumPixels(page: Page): Promise<number> {
   return page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="sonar-canvas"]')!;
@@ -135,7 +135,7 @@ export async function spectrumPixels(page: Page): Promise<number> {
     const { data } = g.getImageData(0, 0, canvas.width, canvas.height);
     let n = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (Math.abs(data[i]! - 138) < 8 && Math.abs(data[i + 1]! - 255) < 8 && Math.abs(data[i + 2]! - 193) < 8) n++;
+      if (Math.abs(data[i]! - 184) < 8 && Math.abs(data[i + 1]! - 255) < 8 && Math.abs(data[i + 2]! - 224) < 8) n++;
     }
     return n;
   });
