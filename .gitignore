@@ -45,7 +45,8 @@ demo*.mp4
 *.mkv
 *.webm
 
-# OS & Editor noise (keep .vscode/settings.json committed)
+# OS & Editor noise
+.vscode/
 .DS_Store
 .AppleDouble
 .LSOverride
