@@ -1,0 +1,41 @@
+import { ACOUSTIC_BUG_HUNTS, HUNT1_RUN_B_SOURCE, TS_HEALTHY_SOURCE } from '@echotrace/core';
+import type { RunLanguage } from './workers/protocol';
+
+/** `cpuprofile` hunts are parsed from profile data on the main thread; the rest run in tracing Workers. */
+export type ViewLanguage = RunLanguage | 'cpuprofile';
+
+export interface Preset {
+  id: string;
+  label: string;
+  language: ViewLanguage;
+  source: string;
+}
+
+/** The V8 profile is pretty-printed for display. It is the same data, so parsing the displayed text gives the same trace. */
+export function prettyProfile(json: string): string {
+  return JSON.stringify(JSON.parse(json), null, 2);
+}
+
+/** The 3 Acoustic Bug Hunts come from @echotrace/core, so the app never carries its own copy. */
+export const HUNT_PRESETS: Preset[] = ACOUSTIC_BUG_HUNTS.flatMap((h): Preset[] => {
+  if (h.id === 'hunt1') {
+    return [
+      { id: 'hunt1-a', label: 'Hunt 1: JS N+1 cart lookup (Run A)', language: 'javascript', source: h.source },
+      { id: 'hunt1-b', label: 'Hunt 1: patched Map lookup (Run B)', language: 'javascript', source: h.patchedSource ?? HUNT1_RUN_B_SOURCE },
+    ];
+  }
+  const source = h.kind === 'profile' ? prettyProfile(h.source) : h.source;
+  return [{ id: h.id, label: `Hunt ${h.number}: ${h.title}`, language: h.language, source }];
+});
+
+export const PRESETS: Preset[] = [
+  ...HUNT_PRESETS,
+  { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE },
+  { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n' },
+  {
+    id: 'stress-regex',
+    label: 'Stress: native regex (watchdog kills the Worker)',
+    language: 'javascript',
+    source: "/(a+)+$/.test('a'.repeat(40) + 'b');\n",
+  },
+];

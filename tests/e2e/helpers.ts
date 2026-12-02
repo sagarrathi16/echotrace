@@ -5,6 +5,7 @@ export const PRESET = {
   hunt1A: 'hunt1-a',
   hunt1B: 'hunt1-b',
   hunt2: 'hunt2',
+  hunt3: 'hunt3',
   ts: 'ts',
   stressLoop: 'stress-loop',
   stressRegex: 'stress-regex',

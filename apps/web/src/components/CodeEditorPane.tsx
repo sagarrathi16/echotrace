@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Fixed metrics so the active-line highlight can be positioned without measuring text. */
 export const LINE_HEIGHT_PX = 20;
@@ -11,10 +11,14 @@ interface Props {
   /** Source line (>= 1) currently driven by playback or keyboard stepping. */
   activeLine: number | null;
   veiled: boolean;
+  /** Profile data (for example a V8 .cpuprofile) is shown read-only. */
+  readOnly?: boolean;
+  /** Explains why highlighting is off for profile data. Shown above the text. */
+  note?: string;
   children?: ReactNode;
 }
 
-export function CodeEditorPane({ source, onChange, activeLine, veiled, children }: Props) {
+export function CodeEditorPane({ source, onChange, activeLine, veiled, readOnly = false, note, children }: Props) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
 
@@ -32,11 +36,16 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, children 
   return (
     <section className="panel editor-panel" aria-labelledby="editor-heading">
       <div className="panel-head">
-        <h2 id="editor-heading">Source code</h2>
+        <h2 id="editor-heading">{readOnly ? 'Profile data (read-only)' : 'Source code'}</h2>
         <span className="chip" data-testid="active-line-label">
           {activeLine === null ? 'Active line: none' : `Active line: ${activeLine}`}
         </span>
       </div>
+      {note && (
+        <p className="muted" id="editor-note" data-testid="editor-note">
+          {note}
+        </p>
+      )}
       <div className="editor-stack">
         {/* `inert` removes the veiled source from focus order and the accessibility tree. */}
         <div className="editor-inner" inert={veiled}>
@@ -50,7 +59,7 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, children 
             />
           )}
           <label htmlFor="code-input" className="visually-hidden">
-            Code to trace
+            {readOnly ? 'Profile JSON (read-only)' : 'Code to trace'}
           </label>
           <textarea
             id="code-input"
@@ -59,6 +68,8 @@ export function CodeEditorPane({ source, onChange, activeLine, veiled, children 
             value={source}
             spellCheck={false}
             wrap="off"
+            readOnly={readOnly}
+            aria-describedby={note ? 'editor-note' : undefined}
             onChange={(e) => onChange(e.target.value)}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           />

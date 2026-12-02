@@ -113,7 +113,7 @@ export const ACOUSTIC_BUG_HUNTS: readonly AcousticBugHunt[] = Object.freeze([
   {
     id: 'hunt3',
     number: 3,
-    title: 'Real V8 .cpuprofile: slow checkout trace',
+    title: 'Real V8 .cpuprofile Slow Checkout Trace',
     kind: 'profile',
     language: 'cpuprofile',
     source: HUNT3_CPUPROFILE_JSON,

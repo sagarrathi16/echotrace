@@ -2,10 +2,9 @@ import type { CallTreeNode, SonificationCue, SonificationSchedule, TraceAnalysis
 import {
   HUNT1_RUN_A_SOURCE,
   HUNT1_RUN_B_SOURCE,
-  HUNT2_PYTHON_SPIRAL_SOURCE,
-  TS_HEALTHY_SOURCE,
   diffTraces,
   flattenTree,
+  parseCpuProfile,
   scheduleDiffPlayback,
   sonifyAnalysis,
 } from '@echotrace/core';
@@ -21,13 +20,15 @@ import { TraceTreeGrid } from './components/TraceTreeGrid';
 import { VisualSonarCanvas } from './components/VisualSonarCanvas';
 import type { EchoTraceDiagnostics } from './diagnostics';
 import { diagnosticsEnabled, installDiagnostics } from './diagnostics';
-import type { PyodideState, RunLanguage } from './workers/protocol';
+import type { ViewLanguage } from './presets';
+import { PRESETS } from './presets';
+import type { PyodideState } from './workers/protocol';
 import { RunFailure } from './workers/protocol';
 import { createTracerPool } from './workers/worker-manager';
 
 interface RunView {
   label: string;
-  language: RunLanguage;
+  language: ViewLanguage;
   source: string;
   analysis: TraceAnalysisResult;
   schedule: SonificationSchedule;
@@ -36,27 +37,6 @@ interface RunView {
   watchdog: boolean;
   error: string | null;
 }
-
-interface Preset {
-  id: string;
-  label: string;
-  language: RunLanguage;
-  source: string;
-}
-
-const PRESETS: Preset[] = [
-  { id: 'hunt1-a', label: 'Hunt 1: JS N+1 cart lookup (Run A)', language: 'javascript', source: HUNT1_RUN_A_SOURCE },
-  { id: 'hunt1-b', label: 'Hunt 1: patched Map lookup (Run B)', language: 'javascript', source: HUNT1_RUN_B_SOURCE },
-  { id: 'hunt2', label: 'Hunt 2: Python sys.settrace infinite spiral', language: 'python', source: HUNT2_PYTHON_SPIRAL_SOURCE },
-  { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE },
-  { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n' },
-  {
-    id: 'stress-regex',
-    label: 'Stress: native regex (watchdog kills the Worker)',
-    language: 'javascript',
-    source: "/(a+)+$/.test('a'.repeat(40) + 'b');\n",
-  },
-];
 
 function parentsWithChildren(roots: readonly CallTreeNode[]): Set<string> {
   const ids = new Set<string>();
@@ -87,7 +67,7 @@ export default function App() {
   const diagRef = useRef<EchoTraceDiagnostics | null>(null);
 
   const [presetId, setPresetId] = useState('hunt1-a');
-  const [language, setLanguage] = useState<RunLanguage>('javascript');
+  const [language, setLanguage] = useState<ViewLanguage>('javascript');
   const [source, setSource] = useState(HUNT1_RUN_A_SOURCE);
   const [shown, setShown] = useState<RunView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,7 +161,23 @@ export default function App() {
   }, []);
 
   const execute = useCallback(
-    async (label: string, lang: RunLanguage, code: string): Promise<RunView> => {
+    async (label: string, lang: ViewLanguage, code: string): Promise<RunView> => {
+      if (lang === 'cpuprofile') {
+        // Read-only profile data: strict JSON.parse inside @echotrace/core, no Worker, no eval.
+        const t0 = performance.now();
+        const analysis = parseCpuProfile(code);
+        return {
+          label,
+          language: lang,
+          source: code,
+          analysis,
+          schedule: sonifyAnalysis(analysis),
+          wallMs: performance.now() - t0,
+          workerMs: null,
+          watchdog: false,
+          error: null,
+        };
+      }
       const outcome = lang === 'python' ? await pool.python.run('python', code) : await pool.js.run(lang, code);
       setRestarts(pool.js.restartCount + pool.python.restartCount);
       return {
@@ -216,7 +212,8 @@ export default function App() {
       adopt(view);
       speech.push(view.analysis.diagnosticSummary);
     } catch (err) {
-      const message = err instanceof RunFailure ? (err.line ? `${err.message} (line ${err.line})` : err.message) : String(err);
+      const message =
+        err instanceof RunFailure ? (err.line ? `${err.message} (line ${err.line})` : err.message) : err instanceof Error ? err.message : String(err);
       setRunError(message);
       speech.push(`Run failed: ${message}`);
     } finally {
@@ -309,6 +306,7 @@ export default function App() {
     setSource(p.source);
   };
 
+  const isProfile = language === 'cpuprofile';
   const culprit = useMemo(() => (shown ? culpritOf(shown.analysis) : null), [shown]);
 
   const toggleEyesFree = useCallback(() => {
@@ -422,7 +420,8 @@ export default function App() {
             </div>
             <div className="field">
               <label htmlFor="language-select">Language</label>
-              <select id="language-select" value={language} onChange={(e) => setLanguage(e.target.value as RunLanguage)}>
+              <select id="language-select" value={language} disabled={language === 'cpuprofile'} onChange={(e) => setLanguage(e.target.value as ViewLanguage)}>
+                {language === 'cpuprofile' && <option value="cpuprofile">V8 .cpuprofile (profile data)</option>}
                 <option value="javascript">JavaScript</option>
                 <option value="typescript">TypeScript</option>
                 <option value="python" disabled={py.state === 'offline'}>
@@ -462,8 +461,10 @@ export default function App() {
           <CodeEditorPane
             source={source}
             onChange={setSource}
-            activeLine={activeLine}
+            activeLine={isProfile ? null : activeLine}
             veiled={eyesFree}
+            readOnly={isProfile}
+            {...(isProfile ? { note: 'Recorded V8 profile. Its line numbers belong to the profiled script, so the source line highlight is off. Use the call tree and the sonar.' } : {})}
           >
             {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
           </CodeEditorPane>
@@ -484,7 +485,7 @@ export default function App() {
         <section className="panel" aria-labelledby="results-heading">
           <h2 id="results-heading">Trace results</h2>
           <p data-testid="run-status" data-worker-ms={shown?.workerMs ?? ''} data-wall-ms={shown ? Math.round(shown.wallMs) : ''} data-watchdog={shown?.watchdog ? 'true' : 'false'}>
-            {busy ? 'Tracing…' : shown ? `${shown.label}: ${shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.` : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
+            {busy ? 'Tracing…' : shown ? `${shown.label}: ${shown.language === 'cpuprofile' ? 'profile parsed in the main thread (no Worker)' : shown.workerMs === null ? 'Worker killed by watchdog' : `worker ${shown.workerMs.toFixed(1)} ms`}, wall ${Math.round(shown.wallMs)} ms.` : 'No trace yet. Choose a Bug Hunt and press Run trace.'}
           </p>
           {analysis && (
             <p data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
