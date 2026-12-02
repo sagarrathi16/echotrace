@@ -3,7 +3,8 @@
 > **Hear slow or broken code in 4 seconds—before reading a single line.**  
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
-> **Current Status:** Specification, architecture, and full Kiro harness are initialized here (`Wave 0 -> Wave 4` implementation in progress inside Kiro IDE; started Dec 2, 2026).
+> **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
+> **Current Status:** App, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed). The demo video and Devpost submission are the remaining steps.
 
 ---
 
@@ -96,12 +97,14 @@ echotrace/
 │   ├── specs/echotrace/        # EARS requirements, PBT-01..PBT-09 design, Wave 0..4 tasks
 │   └── steering/               # Line-1 YAML steering rules
 ├── agents/                     # Crew agent definitions referenced by app.json
-├── apps/web/                   # Static $0/mo Vite + React + TS + Web Workers SPA (target)
+├── apps/web/                   # Static $0/mo Vite + React + TS + Web Workers SPA (apps/web/public/_headers holds the CSP)
 ├── packages/core/              # @echotrace/core (zero-DOM deterministic core)
 ├── packages/mcp/               # @echotrace/mcp (5-tool JSON-RPC 2.0 stdio server)
 ├── tests/e2e/                  # Playwright keyboard + @axe-core/playwright suites
 ├── docs/                       # PRD, architecture, 66h execution plan, pitch script, compliance, KIRO_EVIDENCE.md
 ├── scripts/verify-kiro.mjs     # Cross-platform Kiro verification & hook gate script
+├── scripts/serve-dist.mjs      # Serves apps/web/dist with the same _headers Cloudflare Pages applies (used by Playwright)
+├── scripts/smoke-live.mjs      # Smoke test of a deployed URL (headers, Workers, Pyodide, axe)
 ├── AGENTS.md                   # Root Kiro working agreement
 ├── KIRO_HANDOFF.md             # Wave 0–4 orchestration, skills, and model guide
 ├── app.json                    # Kiro Crew App manifest
@@ -120,12 +123,12 @@ echotrace/
 4. **Hook Parity:** `PostFileSave` runs automatically on Kiro agent edits under `apps/` and `packages/`, while `PreTaskExec` (`exit 2`), `Stop` (`exit 0` JSON `block`), and `npm run verify:kiro` enforce the exact same gates on manual edits and CI across Windows (`execute_pwsh`) and macOS/Linux (`execute_bash`).
 
 ### Commands
-**Pre-Build Kiro Harness Check (current repo before `Wave 0`):**
+**Kiro Harness Check:**
 ```bash
 node scripts/verify-kiro.mjs --offline-fallback
 ```
 
-**Clean-Room Install, Tests, Build & Dev Server (once `Wave 0–4` workspaces are built):**
+**Clean-Room Install, Tests, Build & Dev Server:**
 ```bash
 npm ci
 npm test
@@ -134,13 +137,20 @@ npm run build
 npm run dev
 ```
 
+**Browser tests (Playwright + axe-core) and deploy:**
+```bash
+npx playwright test                      # builds, serves dist with the real CSP headers, runs the AC-mapped suite
+npm run deploy:pages                     # build + wrangler pages deploy (run "npx wrangler login" once)
+npm run smoke:live -- https://echotrace-7yf.pages.dev   # checks the deployed site end to end
+```
+
 *(Root `"prepare"` and `"preverify:kiro"` compile `packages/core` and `packages/mcp` automatically on `npm ci`, keeping clean clones offline-verifiable.)*
 
 ---
 
 ## Live App & Demo Video
 
-- **Live Deployed App (`$0/mo` static site, `0` servers, `0` API keys):** *Pending `Wave 4` static deploy to Cloudflare Pages / Vercel (target unauthenticated HTTPS `HTTP 200` through Jan 29, 2027).*
+- **Live Deployed App (`$0/mo` static site, `0` servers, `0` API keys):** <https://echotrace-7yf.pages.dev> on Cloudflare Pages. Every page and Worker is served with a least-privilege `Content-Security-Policy` ([`apps/web/public/_headers`](apps/web/public/_headers)): the page runs no `eval` and no remote script, the JS tracer Worker (the only place user code runs) can reach nothing, and the Python Worker can reach only the pinned Pyodide CDN.
 - **Demo Video (`<= 3:00`, public on YouTube, mono-verified):** *Pending `Wave 4` recording (`2:35` target per [`docs/go-to-market/pitch-and-demo.md`](docs/go-to-market/pitch-and-demo.md)).*
 
 ---

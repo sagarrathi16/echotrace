@@ -1,0 +1,28 @@
+# Cloudflare Pages response headers (copied to apps/web/dist/_headers by Vite).
+# scripts/serve-dist.mjs applies this same file for the Playwright run, so the shipped CSP is what the tests exercise.
+#
+# Cloudflare joins the values of a header that several matching rules set (comma separated), and a joined
+# Content-Security-Policy enforces BOTH policies. So each CSP below lives on exactly one path rule.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# The page: no remote scripts at all, so no eval() or injected script can run on window.
+# connect-src allows only the Pyodide CDN; fonts and styles are self-hosted.
+/
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+/index.html
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+# JS/TS tracer Worker: the only place new Function() runs user code. The browser itself forbids every network
+# request, nested Worker and remote import() from here (connect-src/worker-src 'none', script-src 'self').
+/assets/js-tracer.worker-*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'none'; worker-src 'none'
+
+# Python Worker: may load the pinned Pyodide runtime from jsDelivr and nothing else.
+/assets/pyodide-tracer.worker-*
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src https://cdn.jsdelivr.net; worker-src 'none'

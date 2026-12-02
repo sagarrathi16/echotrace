@@ -188,12 +188,47 @@ describe('trace-sonifier stdio MCP', () => {
     expect(md).toContain('SHALL CONTINUE TO');
   });
 
-  it('returns explicit isError for python and stacklog (no faking)', async () => {
-    for (const language of ['python', 'stacklog']) {
-      const r = await c.call('inspect_trace', { language, source: 'print(1)' });
-      expect(r.isError).toBe(true);
-      expect(r.text).toMatch(/not (available|implemented)/);
-    }
+  it('returns an explicit isError for live python tracing (no faking), and points to stacklog', async () => {
+    const r = await c.call('inspect_trace', { language: 'python', source: 'print(1)' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/not available/);
+    expect(r.text).toContain('stacklog');
+  });
+
+  it('parses Node, Python and Vitest stack-trace logs and Chrome Trace JSON with the real core importers', async () => {
+    const nodeLog = `RangeError: Maximum call stack size exceeded\n${'    at spiral (/app/a.js:2:10)\n'.repeat(12)}    at Object.<anonymous> (/app/a.js:5:1)\n`;
+    const node = await c.call('inspect_trace', { language: 'stacklog', source: nodeLog });
+    expect(node.isError).toBe(false);
+    expect(node.json.analysis.hotspotCount).toBeGreaterThan(0);
+    expect(JSON.stringify(node.json.analysis.rootNodes)).toContain('spiral');
+
+    const pyLog = [
+      'Traceback (most recent call last):',
+      '  File "app.py", line 9, in <module>',
+      '    run()',
+      ...Array.from({ length: 10 }, () => ['  File "app.py", line 3, in spiral', '    spiral()']).flat(),
+      'RecursionError: maximum recursion depth exceeded',
+    ].join('\n');
+    const py = await c.call('inspect_trace', { language: 'stacklog', source: pyLog });
+    expect(py.isError).toBe(false);
+    expect(py.json.analysis.hotspotCount).toBeGreaterThan(0);
+
+    const chrome = JSON.stringify({
+      traceEvents: [
+        { ph: 'X', name: 'checkout', ts: 0, dur: 90_000, pid: 1, tid: 1 },
+        { ph: 'X', name: 'findProduct', ts: 1000, dur: 80_000, pid: 1, tid: 1 },
+      ],
+    });
+    const ct = await c.call('inspect_trace', { language: 'chrometrace', source: chrome });
+    expect(ct.isError).toBe(false);
+    expect(JSON.stringify(ct.json.analysis.rootNodes)).toContain('findProduct');
+
+    const bad = await c.call('inspect_trace', { language: 'stacklog', source: 'just prose, no frames' });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toMatch(/No stack frames/);
+    const exported = await c.call('export_bugfix_spec', { language: 'stacklog', source: nodeLog });
+    expect(exported.isError).toBe(false);
+    expect(exported.json.markdown).toContain('SHALL CONTINUE TO');
   });
 
   it('enforces Zod bounds (oversize code, maxSteps, timeoutMs) without crashing', async () => {

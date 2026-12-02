@@ -17,7 +17,8 @@ export default defineConfig({
     launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
   },
   webServer: {
-    command: 'npm run build:packages && npm run build --workspace=@echotrace/web && npm run preview --workspace=@echotrace/web',
+    // Serves apps/web/dist with the same _headers (CSP) that Cloudflare Pages applies.
+    command: 'npm run build:packages && npm run build --workspace=@echotrace/web && node scripts/serve-dist.mjs',
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

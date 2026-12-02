@@ -535,6 +535,12 @@ select:disabled {
   gap: 12px 24px;
 }
 
+.diff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .diff-head h2 {
   margin-bottom: 2px;
 }

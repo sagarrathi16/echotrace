@@ -5,8 +5,13 @@ interface Props {
   diff: TraceDiffResult | null;
   /** Which run the playback cursor is currently inside (null when idle). */
   activeRun: 'A' | 'B' | null;
+  /** Names the pair being compared, e.g. "Run A vs Run B". */
+  label: string;
   busy: boolean;
+  /** True once two code runs exist, so the previous run can be compared with the current one. */
+  canComparePrevious: boolean;
   onCompare: () => void;
+  onComparePrevious: () => void;
 }
 
 const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
@@ -16,7 +21,7 @@ function tone(n: number): 'better' | 'worse' | 'same' {
   return n < 0 ? 'better' : n > 0 ? 'worse' : 'same';
 }
 
-export function DiffCompareBar({ diff, activeRun, busy, onCompare }: Props) {
+export function DiffCompareBar({ diff, label, activeRun, busy, canComparePrevious, onCompare, onComparePrevious }: Props) {
   const chips = diff
     ? [
         { key: 'steps', label: 'Steps', value: `${signed(diff.stepDelta)} (${signed(diff.stepDeltaPct)}%)`, tone: tone(diff.stepDelta) },
@@ -30,11 +35,16 @@ export function DiffCompareBar({ diff, activeRun, busy, onCompare }: Props) {
       <div className="diff-head">
         <div>
           <h2 id="diff-heading">Before and after</h2>
-          <p className="muted diff-lede">Hear the slow lookup (Run A), a short pause, then the patched Map lookup (Run B).</p>
+          <p className="muted diff-lede">Hear the slow lookup (Run A), a short pause, then the patched Map lookup (Run B). Or edit your code, run it again, and compare it with the run before.</p>
         </div>
-        <button type="button" id="compare-button" className="btn" onClick={onCompare} disabled={busy}>
-          Compare Run A vs Run B
-        </button>
+        <div className="diff-actions">
+          <button type="button" id="compare-button" className="btn" onClick={onCompare} disabled={busy}>
+            Compare Run A vs Run B
+          </button>
+          <button type="button" id="compare-previous-button" className="btn" onClick={onComparePrevious} disabled={busy || !canComparePrevious}>
+            Compare previous run vs current
+          </button>
+        </div>
       </div>
 
       <AnimatePresence initial={false}>
@@ -67,7 +77,7 @@ export function DiffCompareBar({ diff, activeRun, busy, onCompare }: Props) {
               {activeRun ? `Playing Run ${activeRun}` : 'Playback idle'}
             </p>
             <p className="diff-text" data-testid="diff-summary">
-              Run A vs Run B: {diff.summary}
+              {label}: {diff.summary}
             </p>
           </motion.div>
         )}

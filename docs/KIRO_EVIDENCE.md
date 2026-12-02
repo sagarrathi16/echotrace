@@ -372,3 +372,48 @@ Steps run in order after deleting `packages/core/dist`, `packages/mcp/dist` and 
 - **Audio still not auditioned on real mono laptop speakers.** The Wave 4 mono check (`ffmpeg -ac 1`) remains a manual step for T4.2.
 - Playwright runs headless Chromium without a real audio device; cursor lag is measured against the `AudioContext` clock.
 - `KIRO_HANDOFF.md` had no uncommitted edits at the start of this session (`git status` was clean), so nothing from it was left out of the T4.1 commit. It still describes the Wave 0 starting state ("zero product source files pre-scaffolded") and should be refreshed before the T4.2 submission.
+
+---
+
+## Wave 4b Evidence: remaining PRD gaps, CSP, and Cloudflare Pages deploy (`2026-12-02`, ~16:00-17:00 IST, Windows / PowerShell)
+
+**Session:** Kiro IDE Autopilot, Claude Sonnet 5.5, `Wave 4 (T4.2 deploy part)`. T4.2 stays unchecked: the GitHub push, real mono listening test, demo video and Devpost submission are not done. All numbers below were measured in this session.
+
+### Gate results (final code)
+
+| Command | Result |
+|---|---|
+| `npm test` | exit `0`: **20 files, 202 tests passed** (201 before this wave; the MCP suite replaced one test with two) |
+| `npm run verify:kiro -- --offline-fallback` | exit `0` |
+| `node scripts/verify-kiro.mjs --test-negative-fixture` / `--stop-gate --test-negative-fixture` | exit `2` / exit `0` with JSON `decision: "block"` |
+| `npx playwright test` (`CI=1`, served with the real `_headers` CSP, live CDN) | **80 passed, 0 skipped, 0 flaky** in 452 s (was 76 before this wave: +1 previous-run compare, +3 CSP/headers tests). |
+| `node scripts/smoke-live.mjs https://echotrace-7yf.pages.dev` | **14 of 14 checks passed** against the deployed site |
+
+One earlier full run in this session had **1 failure**: the existing `20 rapid steps in 2 s` test measured a 6305 ms burst against its `< 6000 ms` guard, because the page's timer loop stalled while the machine was busy. It passed 8 of 8 when repeated alone and the next full run passed everything, so it is recorded as CPU contention, not a logic regression. Under that same load the `> 1 MB` profile render took **195.9 ms** (limit 200 ms) instead of the usual 72-83 ms, so the AC-018 margin is thin on a loaded machine.
+
+### PRD gaps closed
+
+1. **FR-013, previous run vs current edit:** every successful code run is saved automatically. `Compare previous run vs current` (`#compare-previous-button`, disabled until two runs exist) plays the earlier run (A), a 300 ms gap, then the latest run (B), with the same delta chips. Measured: loop bound 12 then 4 gave `Steps 40 -> 16 (-24, -60%); hotspots 1 -> 0`, with a 300-340 ms gap between the runs, ending on the edited source. The existing `Compare Run A vs Run B` button is unchanged.
+2. **FR-010, MCP inputs:** `inspect_trace` (and so `sonify_hotspots`, `compare_traces`, `export_bugfix_spec`) now parses `stacklog` (Node, Python, Vitest, Pytest logs) and the new `chrometrace` language with the real core importers. Live Python tracing over MCP still returns an explicit `isError` that points to `stacklog`, because `sys.settrace` runs only in the browser Pyodide Worker. Tested over real stdio.
+3. **Sandbox residual risk (CSP):** `apps/web/public/_headers` ships one least-privilege `Content-Security-Policy` per path: the page (`script-src 'self'`, no eval, `frame-ancestors 'none'`), the JS tracer Worker (`script-src 'self' 'unsafe-eval'`, `connect-src 'none'`, `worker-src 'none'`) and the Python Worker (only `https://cdn.jsdelivr.net`, `'wasm-unsafe-eval'`). With the Worker CSP in place, `Function('return import("...")')` from user code makes **0** network hits. With the headers removed, the same probe made **1** hit, so the test is sensitive. On the live site the browser reported `blockedReason=csp` for it.
+4. **FR-009 wording:** unchanged on purpose. Speech stays opt-in (`S` toggles), documented in the Wave 3b section.
+
+### Defects and findings caught while building
+
+1. **The live smoke test found a CSP bug that the local tests could not.** Vite inlines the smallest font subsets as `data:` URIs, so `font-src 'self'` blocked them on the deployed site (browser console: `Loading the font 'data:font/woff2...' violates the Content Security Policy`). Fixed with `font-src 'self' data:`. A new test (`the app itself triggers 0 CSP violations`) fails with the old header (checked by putting it back temporarily) and passes with the fix.
+2. **`vite preview` ignores `_headers`**, so the old Playwright server was not testing the shipped CSP. Playwright now serves `apps/web/dist` through `scripts/serve-dist.mjs`, which applies the same `_headers` file (including Cloudflare's rule of joining the values of matching rules), so all 80 tests run under the real CSP. All 76 earlier tests passed unchanged under it, including live Pyodide.
+3. The live smoke script first counted a CSP-blocked request as an escape. It now treats a request the browser fails with `csp` as blocked, and fails only if a request actually leaves.
+4. Test-side slips, fixed without weakening anything: `'wasm-unsafe-eval'` contains the text `unsafe-eval`, and `page.evaluate()` runs over DevTools so it bypasses CSP (the page test now injects a real inline script and expects a `script-src-elem` violation).
+5. A PowerShell edit of `README.md` wrote two NUL characters (`` `0 `` is an escape in double quotes). They were found because the editor tool refused the file, removed, and the README was re-checked: 0 NUL characters.
+
+### Cloudflare Pages deploy
+
+- Project `echotrace`, direct upload with `wrangler pages deploy apps/web/dist` (no GitHub integration). The name `echotrace.pages.dev` was taken, so the URL is **https://echotrace-7yf.pages.dev**. Redeploy with `npm run deploy:pages`; check with `npm run smoke:live -- <url>`.
+- Live measurements: FCP **444 ms** (fresh context; 752 ms on the first deploy), Hunt 1 in-Worker **14 ms**, `while (true)` halted at **5000** steps, Python spiral halted at **997** steps, `Warming -> Ready` reached through the CSP, axe **0** critical/serious, 0 CSP violations in the console, and only the app origin and `cdn.jsdelivr.net` were contacted.
+
+### Still open (T4.2)
+
+- `origin/main` is behind local `main`: nothing from Wave 4 has been pushed.
+- The audio has not been auditioned on real mono speakers (`ffmpeg -ac 1`).
+- Demo video (`<= 3:00`, mono) and the Devpost submission, `>= 3 h` before Fri Dec 4, 2:00 PM PST.
+- The `Cross-Origin-Opener-Policy: same-origin` header is set; nothing in the app needs cross-origin popups, but it is worth knowing if you later embed the site.

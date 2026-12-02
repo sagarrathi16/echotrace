@@ -37,7 +37,7 @@ export const TraceAnalysisSchema = z.object({
   diagnosticSummary: z.string().max(4096),
 });
 
-const TRACE_LANGUAGES = ['typescript', 'javascript', 'python', 'cpuprofile', 'stacklog'] as const;
+const TRACE_LANGUAGES = ['typescript', 'javascript', 'python', 'cpuprofile', 'chrometrace', 'stacklog'] as const;
 const CODE_LANGUAGES: ReadonlySet<string> = new Set(['typescript', 'javascript', 'python']);
 
 function byteLength(text: string): number {

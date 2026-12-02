@@ -23,7 +23,10 @@
     "test:pbt": "vitest run packages/core/test",
     "test:e2e": "playwright test",
     "preverify:kiro": "npm run build:packages",
-    "verify:kiro": "node scripts/verify-kiro.mjs"
+    "verify:kiro": "node scripts/verify-kiro.mjs",
+    "serve:dist": "node scripts/serve-dist.mjs",
+    "deploy:pages": "npm run build && npx wrangler@4 pages deploy apps/web/dist --project-name echotrace --branch main",
+    "smoke:live": "node scripts/smoke-live.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

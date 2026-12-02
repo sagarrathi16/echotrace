@@ -128,6 +128,10 @@ export default function App() {
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const entryId = useRef(0);
   const compareRef = useRef<{ A: RunView; B: RunView } | null>(null);
+  // The two most recent code runs, saved automatically so any edit can be compared with the run before it.
+  const lastRunRef = useRef<RunView | null>(null);
+  const [previousRun, setPreviousRun] = useState<RunView | null>(null);
+  const [diffLabel, setDiffLabel] = useState('Run A vs Run B');
   const currentRunRef = useRef<'A' | 'B' | null>(null);
   const shownRef = useRef<RunView | null>(null);
   shownRef.current = shown;
@@ -254,6 +258,10 @@ export default function App() {
     try {
       const view = await execute('Run', language, source);
       adopt(view);
+      if (!isProfileKind(view.language)) {
+        setPreviousRun(lastRunRef.current);
+        lastRunRef.current = view;
+      }
       speech.push(view.analysis.diagnosticSummary);
     } catch (err) {
       const message =
@@ -274,6 +282,7 @@ export default function App() {
         const view = compareRef.current[cue.run];
         setShown(view);
         setSource(view.source);
+        setLanguage(view.language);
         setExpanded(parentsWithChildren(view.analysis.rootNodes));
       }
       diagRef.current?.cursorLog.push({
@@ -333,6 +342,7 @@ export default function App() {
       setLanguage('javascript');
       setSource(HUNT1_RUN_A_SOURCE);
       adopt(a);
+      setDiffLabel('Run A vs Run B');
       speech.push(`Run A versus Run B. ${d.summary}`);
       currentRunRef.current = 'A';
       await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
@@ -342,6 +352,32 @@ export default function App() {
       setBusy(false);
     }
   }, [adopt, execute, speech, startPlayback, stop]);
+
+  /** Play the run before the latest one (A), a 300 ms gap, then the latest run (B), with the delta chips. */
+  const onComparePrevious = useCallback(async () => {
+    const a = previousRun;
+    const b = lastRunRef.current;
+    if (!a || !b) return;
+    stop();
+    setBusy(true);
+    setRunError(null);
+    try {
+      compareRef.current = { A: a, B: b };
+      const d = diffTraces(a.analysis, b.analysis);
+      setDiff(d);
+      setDiffLabel('Previous run vs current run');
+      setLanguage(a.language);
+      setSource(a.source);
+      adopt(a);
+      speech.push(`Previous run versus current run. ${d.summary}`);
+      currentRunRef.current = 'A';
+      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
+    } catch (err) {
+      setRunError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [adopt, previousRun, speech, startPlayback, stop]);
 
   const onPreset = (id: string): void => {
     const p = PRESETS.find((x) => x.id === id);
@@ -637,7 +673,15 @@ export default function App() {
           </div>
         </div>
 
-        <DiffCompareBar diff={diff} activeRun={activeRun} busy={busy} onCompare={() => void onCompare()} />
+        <DiffCompareBar
+          diff={diff}
+          label={diffLabel}
+          activeRun={activeRun}
+          busy={busy}
+          canComparePrevious={previousRun !== null}
+          onCompare={() => void onCompare()}
+          onComparePrevious={() => void onComparePrevious()}
+        />
 
         <section className="panel" aria-labelledby="results-heading">
           <h2 id="results-heading">Trace results</h2>

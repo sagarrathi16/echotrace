@@ -110,8 +110,8 @@ test.describe('AC-001 cold load and async warm-up', () => {
   });
 });
 
-test.describe('AC-002 live execution proportionality', () => {
-  const loopSource = (bound: number): string => `function work(i) {
+/** A tiny program whose loop bound is the knob the AC-002 and AC-017 tests turn. */
+const loopSource = (bound: number): string => `function work(i) {
   return i * 2;
 }
 
@@ -126,6 +126,7 @@ function crunch() {
 crunch();
 `;
 
+test.describe('AC-002 live execution proportionality', () => {
   test('AC-002: editing the loop bound 12 -> 8 -> 4 shrinks steps, loop ticks, hotspots and the flame total in exact proportion', async ({ page }) => {
     await openApp(page);
     const t12 = await traceCode(page, loopSource(12));
@@ -652,6 +653,137 @@ test.describe('AC-017 Run A vs Run B', () => {
     const runs = await page.evaluate(() => window.__echotrace!.cursorLog.map((e) => e.run));
     expect(runs.indexOf('B')).toBeGreaterThan(runs.lastIndexOf('A'));
     expect(runs.includes('A')).toBe(true);
+  });
+});
+
+test.describe('AC-017 previous run vs current edit (FR-013)', () => {
+  test('AC-017: the run before an edit is saved automatically, and Compare previous run plays it, a 300 ms gap, then the edit', async ({ page }) => {
+    await openApp(page);
+    const compare = page.locator('#compare-previous-button');
+    await expect(compare).toBeDisabled(); // nothing to compare yet
+
+    await page.locator('#code-input').fill(loopSource(12));
+    await runTrace(page);
+    await expect(compare).toBeDisabled(); // only one run so far
+    const before = await summary(page);
+    await page.locator('#code-input').fill(loopSource(4));
+    await runTrace(page);
+    const after = await summary(page);
+    await expect(compare).toBeEnabled();
+    expect(after.events).toBeLessThan(before.events);
+
+    await compare.click();
+    const diff = page.getByTestId('diff-summary');
+    await expect(diff).toBeVisible({ timeout: 20_000 });
+    await expect(diff).toContainText('Previous run vs current run');
+    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    const text = (await diff.textContent()) ?? '';
+    expect(text).toContain(`Steps ${before.events} -> ${after.events}`);
+    expect(text).toMatch(/hotspots [1-9]\d* -> 0/);
+    note('compare-previous', text.trim());
+
+    const schedule = await page.evaluate(() => window.__echotrace!.lastSchedule!);
+    const a = schedule.cues.filter((c: { run?: string }) => c.run === 'A');
+    const b = schedule.cues.filter((c: { run?: string }) => c.run === 'B');
+    expect(a.length).toBeGreaterThan(b.length); // the 12-iteration run has more cues than the 4-iteration run
+    const lastA = a[a.length - 1]!;
+    const gap = b[0]!.offsetMs - (lastA.offsetMs + lastA.durationMs);
+    expect(gap).toBeGreaterThanOrEqual(300);
+    expect(gap).toBeLessThan(340);
+    await expect(page.locator('#code-input')).toHaveValue(loopSource(4)); // ends on the current edit
+  });
+});
+
+test.describe('AC-014 shipped headers: CSP and static hosting', () => {
+  const distAssets = (): string[] => readdirSync(join(process.cwd(), 'apps', 'web', 'dist', 'assets'));
+
+  test('AC-014: the page, JS Worker and Python Worker each get exactly one least-privilege Content-Security-Policy', async ({ request }) => {
+    const jsWorker = distAssets().find((f) => f.startsWith('js-tracer.worker-'))!;
+    const pyWorker = distAssets().find((f) => f.startsWith('pyodide-tracer.worker-'))!;
+    expect(jsWorker).toBeTruthy();
+    expect(pyWorker).toBeTruthy();
+
+    const page = (await request.get('/')).headers();
+    const js = (await request.get(`/assets/${jsWorker}`)).headers();
+    const py = (await request.get(`/assets/${pyWorker}`)).headers();
+    for (const h of [page, js, py]) {
+      const csp = h['content-security-policy'] ?? '';
+      expect(csp, 'one CSP, not several joined together').not.toContain(', default-src');
+      expect(h['x-content-type-options']).toBe('nosniff');
+    }
+    // The page can run no eval and no remote script.
+    expect(page['content-security-policy']).toContain("script-src 'self';");
+    expect(page['content-security-policy']).not.toContain('unsafe-eval');
+    expect(page['content-security-policy']).toContain("frame-ancestors 'none'");
+    // The JS Worker is the only place with eval (the sandbox), and it can reach nothing.
+    expect(js['content-security-policy']).toContain("'unsafe-eval'");
+    expect(js['content-security-policy']).toContain("connect-src 'none'");
+    expect(js['content-security-policy']).toContain("worker-src 'none'");
+    expect(js['content-security-policy']).not.toContain('jsdelivr');
+    // The Python Worker may reach only the pinned Pyodide CDN.
+    expect(py['content-security-policy']).toContain('connect-src https://cdn.jsdelivr.net');
+    expect(py['content-security-policy']).not.toMatch(/(^|\s)'unsafe-eval'/); // 'wasm-unsafe-eval' (WebAssembly only) is fine
+  });
+
+  test('AC-014: the app itself triggers 0 CSP violations while loading, tracing, playing and exporting', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const violations: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy|Refused to/i.test(m.text())) violations.push(m.text().slice(0, 160));
+    });
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (e) => console.error(`Refused to: ${e.violatedDirective} ${e.blockedURI.slice(0, 60)}`));
+    });
+    await openApp(page);
+    await choosePreset(page, PRESET.hunt1A);
+    await runTrace(page);
+    await page.locator('#play-button').click();
+    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    await page.locator('#bugfix-button').click();
+    await expect(page.getByRole('dialog', { name: 'Kiro bugfix spec' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await pyodideState(page)).toBe('ready'); // Pyodide loads through the Python Worker CSP
+    await choosePreset(page, PRESET.hunt2);
+    await runTrace(page);
+    expect((await summary(page)).halted).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
+  test('AC-014: the browser itself blocks eval on the page and an obfuscated remote import() inside the JS Worker', async ({ page }) => {
+    // `localhost` is a different origin from the app's 127.0.0.1, so it is not 'self' for the Worker's script-src.
+    // Without the Worker CSP this import would be fetched (and counted below); with it, the browser never asks.
+    const probeUrl = 'http://localhost:4173/csp-probe.js';
+    let probeHits = 0;
+    await page.context().route('http://localhost:4173/**', (route) => {
+      probeHits++;
+      return route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: 'export default 1;' });
+    });
+    await openApp(page);
+    await pyodideState(page);
+
+    // The AST guard only rejects a literal import(); Function('return import(...)') gets past it, so CSP must stop it.
+    await page.locator('#code-input').fill(`Function('return import("${probeUrl}")')().catch(() => {});\n`);
+    await runTrace(page);
+    await page.waitForTimeout(1000);
+    note('worker-import-probe-hits', String(probeHits));
+    expect(probeHits, 'the JS Worker must not be able to import() a remote module').toBe(0);
+
+    // page.evaluate() runs through the DevTools protocol, which CSP does not apply to, so test with a real page script:
+    // an injected inline script (the usual XSS payload) must be refused by the page's script-src.
+    const outcome = await page.evaluate(
+      () =>
+        new Promise<{ ran: boolean; violated: string | null }>((resolve) => {
+          let violated: string | null = null;
+          document.addEventListener('securitypolicyviolation', (e) => (violated = e.violatedDirective), { once: true });
+          const script = document.createElement('script');
+          script.textContent = 'window.__inlineRan = true;';
+          document.body.append(script);
+          setTimeout(() => resolve({ ran: (window as unknown as { __inlineRan?: boolean }).__inlineRan === true, violated }), 300);
+        }),
+    );
+    note('page-inline-script', JSON.stringify(outcome));
+    expect(outcome.ran).toBe(false);
+    expect(outcome.violated).toMatch(/^script-src/);
   });
 });
 

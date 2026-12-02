@@ -1,6 +1,10 @@
 # Kiro IDE & CLI Engineering Execution Handoff — EchoTrace (`C7`)
 
-This standalone repository (`echotrace/`) is 100% clean-room pre-configured with zero product source files pre-scaffolded, ready for **Kiro IDE** (`kiro .`) / **Kiro CLI** to build **EchoTrace: Acoustic Code Sonar** cleanly across Waves 0–4 before **Fri Dec 4, 2026, 2:00 PM PST (`Sat Dec 5, 3:30 AM IST`)**.
+This standalone repository (`echotrace/`) builds **EchoTrace: Acoustic Code Sonar** across Waves 0–4 for **Fri Dec 4, 2026, 2:00 PM PST (`Sat Dec 5, 3:30 AM IST`)**.
+
+> **Status (Dec 2, 2026):** Waves 0–3 and **T4.1** (full Playwright + axe-core audit, clean-room build) are complete and committed. The static app is deployed to Cloudflare Pages at <https://echotrace-7yf.pages.dev> with a least-privilege CSP (`apps/web/public/_headers`). **Still open (T4.2):** push to the public GitHub repo, a real mono listening test of the audio, the `<= 3:00` mono demo video, and the Devpost submission (`>= 3 h` early). Verified numbers live in [`docs/KIRO_EVIDENCE.md`](docs/KIRO_EVIDENCE.md); redeploy with `npm run deploy:pages` and check it with `npm run smoke:live -- <url>`.
+>
+> Sections 1–3 below remain accurate. Section 4 is the original Wave 0 starter prompt, kept for reference.
 
 ---
 
@@ -49,7 +53,7 @@ From official Kiro model pricing (`kiro.dev/docs/models.md`):
 
 ---
 
-## 4. Copy-Paste Starter Prompt for Kiro IDE Chat (Wave 0 First)
+## 4. Original Wave 0 Starter Prompt (historical: Waves 0–3 and T4.1 are done)
 
 ```text
 Read AGENTS.md, .kiro/steering/*.md, .kiro/specs/echotrace/{requirements,design,tasks}.md, and docs/engineering/architecture.md.

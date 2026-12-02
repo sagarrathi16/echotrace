@@ -1,3 +1,4 @@
+import type { TraceAnalysisResult } from '@echotrace/core';
 import {
   DEFAULT_TRACE_LIMITS,
   InstrumentSyntaxError,
@@ -6,11 +7,12 @@ import {
   checkAriaInvariants,
   diffTraces,
   generateBugfixSpec,
+  parseChromeTrace,
   parseCpuProfile,
+  parseStackTraceLog,
   runInstrumentedJs,
   sonifyAnalysis,
 } from '@echotrace/core';
-import type { TraceAnalysisResult } from '@echotrace/core';
 import { z } from 'zod';
 import { createVmExecutor } from './sandbox.js';
 import {
@@ -27,10 +29,10 @@ export interface ToolResult {
 }
 
 /** Expected, user-facing failure (reported as `isError: true`, never crashes the server). */
-class ToolError extends Error {}
+class ToolError extends Error { }
 
 interface SourceInput {
-  language: 'typescript' | 'javascript' | 'python' | 'cpuprofile' | 'stacklog';
+  language: 'typescript' | 'javascript' | 'python' | 'cpuprofile' | 'chrometrace' | 'stacklog';
   source: string;
   maxSteps: number;
   timeoutMs: number;
@@ -60,12 +62,15 @@ async function inspectSource(input: SourceInput): Promise<InspectPayload> {
     }
     case 'cpuprofile':
       return { analysis: parseCpuProfile(input.source) };
+    case 'chrometrace':
+      return { analysis: parseChromeTrace(input.source) };
+    case 'stacklog':
+      // Node, Python, Vitest and Pytest failure logs: anchored patterns, never evaluated.
+      return { analysis: parseStackTraceLog(input.source) };
     case 'python':
       throw new ToolError(
-        'Python tracing is not available over MCP yet: Python runs in the browser Pyodide Worker, and a local sys.settrace runner is planned for Wave 2 (T2.1). Use language "javascript", "typescript" or "cpuprofile".',
+        'Live Python tracing is not available over MCP: sys.settrace runs in the browser Pyodide Worker. Paste a Python traceback as language "stacklog", or use "javascript", "typescript", "cpuprofile" or "chrometrace".',
       );
-    case 'stacklog':
-      throw new ToolError('Stack-log import is not implemented yet (planned for Wave 1 / T1.1). Use language "javascript", "typescript" or "cpuprofile".');
   }
 }
 
@@ -92,7 +97,7 @@ export const TOOLS: ToolDefinition[] = [
   defineTool({
     name: 'inspect_trace',
     description:
-      'Trace TypeScript/JavaScript (real AST instrumentation in a vm sandbox, maxSteps <= 5000, timeoutMs <= 2500) or parse a V8 .cpuprofile, and return the call tree, hotspots and a diagnostic summary. Python and stack-log inputs return an explicit error in Wave 0.',
+      'Trace TypeScript/JavaScript (real AST instrumentation in a vm sandbox, maxSteps <= 5000, timeoutMs <= 2500), or parse a V8 .cpuprofile, Chrome Trace JSON, or a Node/Python/Vitest/Pytest stack-trace log (language "stacklog", <= 5 MiB), and return the call tree, hotspots and a diagnostic summary. Live Python tracing is browser-only and returns an explicit error.',
     schema: InspectTraceInput,
     run: async (args) => inspectSource(args as SourceInput),
   }),
