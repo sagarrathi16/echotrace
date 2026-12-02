@@ -104,9 +104,10 @@
   pointer-events: none;
 }
 
+/* Ends at 300% of its own width: it starts at x = 0.6 radius and is 22% wide, so its right edge stays inside the console (380% poked past it and widened the page on phones). */
 @keyframes beam-run {
   to {
-    transform: translateX(380%);
+    transform: translateX(300%);
   }
 }
 .console-bar {

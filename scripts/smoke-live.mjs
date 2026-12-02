@@ -48,19 +48,31 @@ try {
 
   await page.goto(`${base}/?e2e=1`);
   await page.getByRole('heading', { level: 1, name: 'EchoTrace: Acoustic Code Sonar' }).waitFor();
-  const fcp = await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        const e = performance.getEntriesByName('first-contentful-paint')[0];
-        if (e) return resolve(e.startTime);
-        new PerformanceObserver((l) => {
-          const x = l.getEntriesByName('first-contentful-paint')[0];
-          if (x) resolve(x.startTime);
-        }).observe({ type: 'paint', buffered: true });
-      }),
-  );
-  check('FCP < 2000 ms', fcp < 2000, `${fcp.toFixed(0)} ms`);
-
+  // First paint waits for the script and stylesheet to download, so one sample mostly measures the network.
+  // Judge the median of five fresh (cold) loads and report the worst one.
+  const fcps = [];
+  for (let i = 0; i < 5; i++) {
+    const c = await browser.newContext();
+    const p = await c.newPage();
+    await p.goto(`${base}/`, { waitUntil: 'commit' });
+    fcps.push(
+      await p.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const read = () => {
+              const e = performance.getEntriesByName('first-contentful-paint')[0];
+              if (e) resolve(e.startTime);
+              return Boolean(e);
+            };
+            if (!read()) new PerformanceObserver(read).observe({ type: 'paint', buffered: true });
+            setTimeout(() => resolve(Infinity), 15_000);
+          }),
+      ),
+    );
+    await c.close();
+  }
+  fcps.sort((x, y) => x - y);
+  check('FCP median of 5 cold loads < 2000 ms', fcps[2] < 2000, `median ${fcps[2].toFixed(0)} ms, best ${fcps[0].toFixed(0)} ms, worst ${fcps[4].toFixed(0)} ms`);
   // ---- JS/TS AST Worker under the Worker CSP ---------------------------------------------------------------
   const pill = page.getByTestId('pyodide-pill');
   check('Pyodide pill starts Warming', (await pill.getAttribute('data-state')) === 'warming');
@@ -122,6 +134,18 @@ throw new Error(out.join(','));
   await page.locator('#run-button').click();
   await page.waitForFunction(() => !document.querySelector('#compare-previous-button')?.disabled, null, { timeout: 10_000 });
   check('Compare previous run vs current is available after two runs', true);
+
+  // ---- The "Hear the climb" button plays nested calls whose pitch rises with depth ---------------------------
+  await page.getByRole('button', { name: 'Hear the climb' }).click();
+  await page.waitForFunction(() => document.querySelector('#preset-select')?.value === 'deep-calls', null, { timeout: 15_000 });
+  await page.waitForFunction(() => (window.__echotrace?.lastSchedule?.cues.length ?? 0) > 0, null, { timeout: 15_000 });
+  const climb = await page.evaluate(() => {
+    const first = new Map();
+    for (const c of window.__echotrace.lastSchedule.cues) if (!first.has(c.depth)) first.set(c.depth, c.baseFrequencyHz);
+    const depths = [...first.keys()].sort((a, b) => a - b);
+    return { depths: depths.length, hz: depths.map((d) => Math.round(first.get(d))), rising: depths.every((d, i) => i === 0 || first.get(d) > first.get(depths[i - 1])) };
+  });
+  check('Hear the climb: 8+ levels, each one higher in pitch', climb.depths >= 8 && climb.rising, climb.hz.join(' < '));
 
   const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
   const bad = axe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');

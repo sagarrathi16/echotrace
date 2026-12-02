@@ -112,6 +112,27 @@ test.describe('Hero and sound tiles run the real engine', () => {
     expect(stretch).toMatch(/%$/);
   });
 
+  test('"Hear the climb" plays a chain of nested calls whose pitch rises with every level', async ({ page }) => {
+    await openApp(page);
+    await page.getByRole('button', { name: 'Hear the climb' }).click();
+    await expect(page.locator('#preset-select')).toHaveValue(PRESET.deepCalls);
+    await expect(page.getByTestId('summary')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 }); // playback finished
+
+    const cues = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.map((c) => ({ depth: c.depth, hz: c.baseFrequencyHz, gain: c.gain })));
+    const firstHzByDepth = new Map<number, number>();
+    for (const c of cues) if (!firstHzByDepth.has(c.depth)) firstHzByDepth.set(c.depth, c.hz);
+    const depths = [...firstHzByDepth.keys()].sort((a, b) => a - b);
+    expect(depths.length).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < depths.length; i++) {
+      expect(firstHzByDepth.get(depths[i]!)!, `depth ${depths[i]} must sound higher than depth ${depths[i - 1]}`).toBeGreaterThan(firstHzByDepth.get(depths[i - 1]!)!);
+    }
+    expect(cues.every((c) => c.gain > 0)).toBe(true);
+    test.info().annotations.push({ type: 'climb-hz', description: depths.map((d) => `d${d}=${Math.round(firstHzByDepth.get(d)!)}`).join(' ') });
+    // the sound really played: one cursor event per cue
+    expect(await page.evaluate(() => window.__echotrace!.cursorLog.length)).toBe(cues.length);
+  });
+
   test('the "Hear it" buttons run the matching bundled program for real and play it', async ({ page }) => {
     await openApp(page);
     await page.getByRole('button', { name: 'Hear the slowdown' }).click();
@@ -200,6 +221,27 @@ test.describe('Accessibility of the whole story page', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test('the light sliding along the console edge ends inside the console, so it can never widen the page', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openApp(page);
+    // A paused compositor animation does not change scrollWidth, so check the geometry itself:
+    // the light's right edge at the END of its travel must not pass the console's right edge.
+    const geo = await page.evaluate(() => {
+      const consoleEl = document.querySelector('.console')!;
+      const anim = document.getAnimations().find((a) => (a as CSSAnimation).animationName === 'beam-run');
+      if (!anim) throw new Error('the beam-run animation is not running');
+      const keyframes = (anim.effect as KeyframeEffect).getKeyframes();
+      const end = /translate(?:X)?\(([-\d.]+)%/.exec(String(keyframes[keyframes.length - 1]!.transform));
+      if (!end) throw new Error('beam-run has no translateX end keyframe');
+      const light = getComputedStyle(consoleEl, '::after');
+      const width = parseFloat(light.width);
+      const left = parseFloat(light.left);
+      const box = consoleEl.getBoundingClientRect();
+      return { lightRight: box.left + left + width + (Number(end[1]) / 100) * width, consoleRight: box.right, travelPct: Number(end[1]) };
+    });
+    test.info().annotations.push({ type: 'beam-geometry', description: JSON.stringify(geo) });
+    expect(geo.lightRight, `the light ends at ${geo.lightRight.toFixed(0)}px, past the console edge at ${geo.consoleRight.toFixed(0)}px`).toBeLessThanOrEqual(geo.consoleRight);
+  });
   test('the phone menu opens, lists every section, and its links work from the keyboard', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openApp(page);

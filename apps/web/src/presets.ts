@@ -34,6 +34,20 @@ export const HUNT_PRESETS: Preset[] = ACOUSTIC_BUG_HUNTS.flatMap((h): Preset[] =
 export const PRESETS: Preset[] = [
   ...HUNT_PRESETS,
   { id: 'ts', label: 'TypeScript: healthy sum', language: 'typescript', source: TS_HEALTHY_SOURCE, brief: 'Healthy typed code. Expect soft, shallow plucks and no hotspot.' },
+  {
+    id: 'deep-calls',
+    label: 'Deep calls: a chain of 8 (the pitch climbs)',
+    language: 'javascript',
+    source: `// Each call is one level deeper than the one before, so each note sits one step higher.
+function dive(level) {
+  if (level === 0) return 0;
+  return 1 + dive(level - 1);
+}
+
+dive(7);
+`,
+    brief: 'One call inside another, eight levels deep. Listen to the notes climb a staircase, then look for the matching rings on the radar.',
+  },
   { id: 'stress-loop', label: 'Stress: while (true) (step guard)', language: 'javascript', source: 'while (true) {}\n', brief: 'An endless loop. The circuit breaker halts it at 5000 steps with a descending chime.' },
   {
     id: 'stress-regex',

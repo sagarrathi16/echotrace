@@ -9,6 +9,12 @@ describe('app presets', () => {
     expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length);
   });
 
+  it('has a deep-calls program whose nested calls make the pitch climb (the Hear the climb button)', () => {
+    const deep = PRESETS.find((p) => p.id === 'deep-calls')!;
+    expect(deep.language).toBe('javascript');
+    expect(deep.source).toContain('dive(7)');
+  });
+
   it('Hunt 3 is real profile data: pretty-printed JSON that parses to the same trace as the core constant', () => {
     const hunt3 = PRESETS.find((p) => p.id === 'hunt3')!;
     expect(hunt3.language).toBe('cpuprofile');

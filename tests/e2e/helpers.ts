@@ -8,6 +8,7 @@ export const PRESET = {
   hunt2: 'hunt2',
   hunt3: 'hunt3',
   ts: 'ts',
+  deepCalls: 'deep-calls',
   stressLoop: 'stress-loop',
   stressRegex: 'stress-regex',
 } as const;

@@ -74,6 +74,12 @@ function WhatView({ busy, onListen }: WhatProps) {
               </p>
             </div>
             <WaveArt kind="climb" />
+            <div className="tile-foot">
+              <button type="button" className="btn" disabled={busy} onClick={() => onListen('deep-calls')}>
+                <Play size={18} aria-hidden="true" />
+                Hear the climb
+              </button>
+            </div>
           </Spot>
 
           <Spot className="tile">
