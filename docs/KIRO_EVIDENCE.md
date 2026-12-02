@@ -185,3 +185,71 @@
 - The `/frontend-design` guidance was applied as a design plan and a screenshot critique. I did not run an automated `/autoplan` pipeline.
 - Audio was not auditioned on real hardware in this session; the Wave 4 mono check is still open.
 - The A/B comparison is still fixed to Hunt 1 Run A vs Run B.
+---
+
+## Wave 2 Evidence: T2.1 + T2.2, `trace-sonifier` stdio MCP + Kiro Gate (`2026-12-02`, ~12:51-13:15 IST, Windows / PowerShell)
+
+**Session:** Kiro IDE Autopilot, MiniMax M2.5, `Wave 2 (T2.1, T2.2)`. Numbers below come from commands run in this session.
+
+| Command | Result |
+|---|---|
+| `npm run build:packages` | exit `0` |
+| `npm test -- packages/mcp/test/stdio-handshake.test.ts` | exit `0`: **16 tests passed** |
+| `npm run verify:kiro -- --offline-fallback` | exit `0`: `[verify-kiro PASS] ... (OFFLINE_FALLBACK)` |
+| `node scripts/verify-kiro.mjs --test-negative-fixture` | exit `2` (as required) |
+| `node scripts/verify-kiro.mjs --stop-gate --test-negative-fixture` | exit `0` with STDOUT `{"decision":"block","reason":"..."}` |
+
+### Live trace-sonifier MCP Loop Test
+
+Ran a real end-to-end test using the MCP tools directly (via `scripts/test-mcp-loop.mjs`):
+
+| Step | Tool | Input | Output |
+|---|---|---|---|
+| 1 | `initialize` | `protocolVersion: "2024-11-05"` | Returns protocolVersion, capabilities, serverInfo |
+| 2 | `inspect_trace` (Run A) | `HUNT1_RUN_A_SOURCE` (N+1 cart lookup) | `totalEvents: 49`, `hotspotCount: 7`, `diagnostic: "Hotspot: priceCart (6 loop ticks) at line 11"` |
+| 3 | `inspect_trace` (Run B) | `HUNT1_RUN_B_SOURCE` (patched Map) | `totalEvents: 40`, `hotspotCount: 0`, `diagnostic: "No hotspots"` |
+| 4 | `compare_traces` | Run A vs Run B | `stepDelta: -9`, `hotspotDelta: -7` (verified `< 0`) |
+| 5 | `export_bugfix_spec` | Run A, `featureSlug: "cart-n-plus-one"` | Contains "Current Behavior", "Expected Behavior", "SHALL CONTINUE TO" |
+
+**Key finding:** The MCP loop proves that patching the N+1 to a Map reduces hotspots from 7 to 0 - this is the core Kiro self-verification workflow.
+
+### What T2.1 Added (`packages/mcp`)
+- **schemas.ts**: Strict Zod schemas with bounds:
+  - `maxSourceBytes: 131072` for code languages (typescript/javascript/python)
+  - `maxProfileBytes: 5242880` for cpuprofile/stacklog
+  - `maxSteps: 5000`, `timeoutMs: 2500`
+- **tools.ts**: All 5 tools calling `@echotrace/core` directly (zero hardcoded mock data):
+  1. `inspect_trace` - real AST instrumentation via Node vm
+  2. `sonify_hotspots` - deterministic anomaly-first schedule
+  3. `check_aria_invariants` - WAI-ARIA treegrid validation
+  4. `compare_traces` - before/after diff engine
+  5. `export_bugfix_spec` - Kiro 3-block bugfix.md generator
+- **index.ts**: Strict JSON-RPC 2.0 stdio:
+  - `initialize` returns protocolVersion, capabilities, serverInfo
+  - Notifications WITHOUT "id" emit 0 bytes to stdout
+  - All diagnostics logged to stderr
+
+### What T2.2 Added (`scripts/verify-kiro.mjs`)
+- Full schema + manifest validation
+- Live `@echotrace/core` invariant checks:
+  - `baseFrequencyHz(6) > baseFrequencyHz(1)` (pitch monotonicity)
+  - Healthy shallow frame gain <= 0.12, sine timbre
+  - SonificationCue exposes numeric `line`
+  - `generateBugfixSpec` emits 3-block Kiro format
+- `--offline-fallback` flag for CI without Python
+- `--stop-gate` flag for Stop hook (exits 0 with JSON block)
+
+### Spec & PBT Verification
+- All 16 MCP stdio handshake tests pass (includes Zod rejection, syntax errors, bounds enforcement)
+- Kiro gate passes all checks including live core invariant probes
+- Negative fixture correctly exits 2 (pre-task/CLI) and 0 with JSON block (stop-gate)
+
+### Kiro Self-Verification Loop Complete
+The trace-sonifier MCP now supports the full Kiro workflow:
+1. User runs `inspect_trace` on buggy code (Run A)
+2. User runs `inspect_trace` on fixed code (Run B)
+3. User calls `compare_traces` to prove improvement (`hotspotDelta < 0`)
+4. User calls `export_bugfix_spec` to generate a Kiro-formatted bugfix document
+5. All outputs are deterministic and verified by the gate
+
+This completes the load-bearing Kiro toolchain for Kiroween submission.

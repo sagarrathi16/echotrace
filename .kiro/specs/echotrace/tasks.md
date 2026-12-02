@@ -14,8 +14,8 @@
 - [x] **T1.2:** Implement Call-Tree & N+1/Hotspot Analyzer, Anomaly-First Sonification Scheduler (`PBT-02`, `PBT-03`, `PBT-09`), `diff.ts` (`diffTraces`), `bugfix-spec.ts` (`generateBugfixSpec`, `PBT-08`), and `checkAriaInvariants` (`PBT-05`) in `packages/core`.
 
 ## Wave 2: Hours 12–16 — Load-Bearing Kiro Toolchain (`packages/mcp` & `scripts/verify-kiro.mjs`)
-- [ ] **T2.1:** Implement 5-tool `packages/mcp` (`trace-sonifier` JSON-RPC 2.0 stdio server with Zod bounds, zero stdout on notifications, tools `inspect_trace`, `sonify_hotspots`, `check_aria_invariants`, `compare_traces`, `export_bugfix_spec`) and smoke-test via `stdio-handshake.test.ts`.
-- [ ] **T2.2:** Confirm `npm run verify:kiro -- --offline-fallback` compiles `packages/*/dist` cleanly via `preverify:kiro`, exercises `@echotrace/core` live invariants (`baseFrequencyHz`, healthy `gain <= 0.12`, `cue.line`, `generateBugfixSpec`), and log the first Kiro Crew/hook/PBT session findings in `docs/KIRO_EVIDENCE.md`.
+- [x] **T2.1:** Implement 5-tool `packages/mcp` (`trace-sonifier` JSON-RPC 2.0 stdio server with Zod bounds, zero stdout on notifications, tools `inspect_trace`, `sonify_hotspots`, `check_aria_invariants`, `compare_traces`, `export_bugfix_spec`) and smoke-test via `stdio-handshake.test.ts`.
+- [x] **T2.2:** Confirm `npm run verify:kiro -- --offline-fallback` compiles `packages/*/dist` cleanly via `preverify:kiro`, exercises `@echotrace/core` live invariants (`baseFrequencyHz`, healthy `gain <= 0.12`, `cue.line`, `generateBugfixSpec`), and log the first Kiro Crew/hook/PBT session findings in `docs/KIRO_EVIDENCE.md`.
 
 ## Wave 3: Hours 16–36 — Isolated Browser Workers, Dropzone & Acoustic Sonar Cockpit (`apps/web`)
 - [ ] **T3.1:** Implement `js-tracer.worker.ts`, `pyodide-tracer.worker.ts` (with offline resilience), `2500ms` `Worker.terminate()` watchdog, `ProfileDropzone.tsx` (`.cpuprofile` / Chrome Trace / stack-log drag-and-drop), and the **3 Acoustic Bug Hunts** switcher (`REQ-01.1`–`REQ-02.3`, `REQ-06.1`).
