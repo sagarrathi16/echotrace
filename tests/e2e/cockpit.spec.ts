@@ -21,7 +21,11 @@ test.describe('Flame view', () => {
     await expect(flame).toBeVisible();
     await expect(flame.locator('svg')).toHaveAttribute('aria-hidden', 'true'); // the treegrid is the accessible view
     expect(await flame.locator('rect').count()).toBeGreaterThan(3);
-    await expect(flame.locator('figcaption')).toContainText('Widest frame');
+    // The caption describes the picture: priceCart's bar holds 34 of the 41 units of work (83%), 7 of them its own (17%).
+    await expect(flame.locator('figcaption')).toContainText('priceCart takes 83% of the work, 17% in its own code, the rest in the calls it makes.');
+    // Bars wide enough to read carry their names, and the names never block a click on the bar.
+    await expect(flame.locator('.flame-label', { hasText: 'priceCart' })).toBeVisible();
+    expect(await flame.locator('.flame-labels').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
     const fills = await flame.locator('rect').evaluateAll((rs) => rs.map((r) => (r as SVGRectElement).getAttribute('fill')));
     expect(fills).toContain('var(--anomaly)'); // Hunt 1 Run A has hotspots
     expect(fills).toContain('var(--flame-calm)');

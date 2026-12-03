@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { FileUp } from 'lucide-react';
 import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { checkFileSize } from '../ingest';
 
 interface Props {
@@ -120,6 +121,9 @@ export function ProfileDropzone({ onText, onReject, error, status }: Props) {
         onDragLeave={onDragLeave}
         onPaste={onPaste}
       >
+        <span className="dropzone-icon" aria-hidden="true">
+          <FileUp size={26} strokeWidth={1.8} />
+        </span>
         <p id={hintId} className="dropzone-hint">
           Drop a V8 <code>.cpuprofile</code>, Chrome Trace JSON (up to 5 MiB), or a Node, Python, Vitest or Pytest failure log here. You can also focus this box and
           paste. The file is read in your browser and is never uploaded.

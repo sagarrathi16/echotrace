@@ -2,9 +2,9 @@
  * The full-window workspace: how it opens and closes, what the page behind it does, and how files and presets from the
  * story page land in it. The demo inside it is covered by the AC-mapped suite.
  */
-import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { PRESET, cpuProfileText, openApp, openLanding, runTrace, seriousAxeViolations, summary, workspace, choosePreset } from './helpers';
+import { expect, test } from '@playwright/test';
+import { PRESET, choosePreset, cpuProfileText, openApp, openLanding, runTrace, seriousAxeViolations, summary, workspace } from './helpers';
 
 const noCdn = async (page: Page): Promise<void> => {
   // Pyodide's warm-up is not what these tests measure; keep them offline and quick.
@@ -354,6 +354,31 @@ test.describe('Dashboard layout', () => {
 
     expect(await page.locator('.ws-main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('laptop 1366 x 657: the sidebar fits without scrolling, each switch is one line, and scrollbars have no grey track', async ({ page }) => {
+    await noCdn(page);
+    await page.setViewportSize({ width: 1366, height: 657 });
+    await openApp(page);
+    const side = page.locator('.ws-side');
+    expect(await side.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    await expect(page.getByTestId('pyodide-pill')).toBeInViewport({ ratio: 1 });
+    for (const id of ['#eyes-free-toggle', '#speech-toggle', '#mute-toggle']) {
+      const lines = await page.locator(`${id} .mode-name`).evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+      expect(lines, `${id} label wraps`).toBe(1);
+    }
+    // The key is a visual cap; assistive technology gets it from aria-keyshortcuts, and the name stays the plain words.
+    await expect(page.locator('#eyes-free-toggle')).toHaveAttribute('aria-keyshortcuts', 'B');
+    await expect(page.getByRole('button', { name: 'Eyes-Free Challenge Mode', exact: true })).toHaveCount(1);
+
+    const bar = await page.locator('.ws-main').evaluate((el) => ({
+      track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
+      thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor,
+    }));
+    expect(bar.track).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(bar.thumb).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    // The story page's own scrollbar is not shown beside the workspace's.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
   });
 
   test('0 critical or serious axe violations in the opened workspace, traced, at desktop, tablet and phone width', async ({ page }) => {

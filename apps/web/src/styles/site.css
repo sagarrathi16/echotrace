@@ -8,7 +8,7 @@
   padding-block: clamp(80px, 11vw, 160px);
 }
 
-.band > .wrap {
+.band>.wrap {
   position: relative;
 }
 
@@ -59,9 +59,8 @@
   position: sticky;
   top: 0;
   z-index: 60;
-  background: color-mix(in srgb, var(--night) 94%, transparent);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  /* Opaque: at 94% the large headlines scrolling underneath stayed readable through the bar and looked like a smudge. */
+  background: var(--night);
   border-bottom: 1px solid var(--night-line);
   color: #eceff8;
 }
@@ -275,6 +274,7 @@
   from {
     --sweep: 1;
   }
+
   to {
     --sweep: 0;
   }
@@ -284,6 +284,7 @@
   from {
     transform: translateY(0.45em);
   }
+
   to {
     transform: none;
   }
@@ -444,6 +445,7 @@
   color: var(--fg);
   font-weight: 650;
 }
+
 .tile-foot {
   display: flex;
   flex-wrap: wrap;
@@ -709,6 +711,7 @@
   from {
     transform: scaleY(0.55);
   }
+
   to {
     transform: scaleY(1);
   }
@@ -794,7 +797,7 @@
   border-top: 1px solid var(--line);
 }
 
-.keymap > div {
+.keymap>div {
   display: grid;
   grid-template-columns: minmax(8.5rem, 0.5fr) minmax(0, 1fr);
   align-items: center;
@@ -829,7 +832,7 @@
   padding: 30px clamp(8px, 2vw, 28px) 4px 0;
 }
 
-.stat + .stat {
+.stat+.stat {
   padding-left: clamp(8px, 2vw, 28px);
   border-left: 1px solid var(--line);
 }
@@ -933,7 +936,7 @@
 }
 
 @media (max-width: 520px) {
-  .keymap > div {
+  .keymap>div {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }
@@ -1002,7 +1005,7 @@
   animation: faq-open 260ms var(--ease-out);
 }
 
-.faq-content > div {
+.faq-content>div {
   max-width: 62ch;
   padding: 0 4px 26px;
 }
@@ -1011,6 +1014,7 @@
   from {
     clip-path: inset(0 0 100% 0);
   }
+
   to {
     clip-path: inset(0);
   }

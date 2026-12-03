@@ -228,6 +228,51 @@ select:disabled {
   line-height: 1.2;
 }
 
+/* ---------- scrollbars ----------
+   Every scroller (the page, the workspace canvas and sidebar, the call tree, the code box, the transcript, the
+   bugfix preview) gets a transparent track and a slim rounded thumb, with no arrow buttons, so no grey bar is painted
+   over the night UI. The thumb keeps at least 3:1 contrast with the surface behind it.
+   Chrome, Edge and Safari use the ::-webkit-scrollbar rules. Chrome ignores those rules on any element that has the
+   standard scrollbar-width or scrollbar-color set, so the standard properties are given to Firefox only. */
+:root {
+  --scroll-thumb: #5d63a8;
+  --scroll-thumb-hover: #8c93d6;
+}
+
+.band-light {
+  --scroll-thumb: #6f75ad;
+  --scroll-thumb-hover: #4b5190;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+}
+
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
 

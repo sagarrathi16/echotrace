@@ -528,16 +528,46 @@
   margin: 0;
 }
 
+/* Bars stretch to the card's width but every row keeps the same pixel height, and the names sit on top as text. */
+.flame-stage {
+  position: relative;
+}
+
 .flame-svg {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
 }
 
 .flame-bar {
   cursor: pointer;
   stroke: transparent;
   stroke-width: 2;
+  /* the drawing is stretched sideways; this keeps the hover and active outline 2px all round */
+  vector-effect: non-scaling-stroke;
+}
+
+.flame-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flame-label {
+  position: absolute;
+  overflow: hidden;
+  padding: 0 7px;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 23px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.flame-label-dark {
+  color: #160a02;
 }
 
 .flame-bar:hover {
@@ -839,4 +869,9 @@
 /* the story page behind the full-window workspace is neither painted nor animated, so it cannot steal frames from the audio-synced cursor */
 html[data-ws-open] #root {
   visibility: hidden;
+}
+
+/* ...and its scrollbar is not shown beside the workspace's own (the workspace has no overlay, so Radix does not lock the page) */
+html[data-ws-open] {
+  overflow: hidden;
 }

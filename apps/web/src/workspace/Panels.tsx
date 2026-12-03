@@ -225,6 +225,18 @@ interface ModeProps {
   engine: ReactNode;
 }
 
+/** A listening switch: its name, then its key as a small key cap (the key is announced through aria-keyshortcuts). */
+function ModeToggle({ id, pressed, onClick, keyName, children }: { id: string; pressed: boolean; onClick: () => void; keyName: string; children: ReactNode }) {
+  return (
+    <button type="button" id={id} className="btn btn-mode" aria-pressed={pressed} aria-keyshortcuts={keyName} onClick={onClick}>
+      <span className="mode-name">{children}</span>
+      <kbd className="mode-key" aria-hidden="true">
+        {keyName}
+      </kbd>
+    </button>
+  );
+}
+
 export function SideFoot({ eyesFree, speechOn, muteAll, onEyesFree, onSpeech, onMute, engine }: ModeProps) {
   return (
     <>
@@ -233,21 +245,19 @@ export function SideFoot({ eyesFree, speechOn, muteAll, onEyesFree, onSpeech, on
           Listening
         </p>
         <div className="mode-group" role="group" aria-label="Listening modes">
-          <button type="button" id="eyes-free-toggle" className="btn btn-mode" aria-pressed={eyesFree} onClick={onEyesFree}>
-            Eyes-Free Challenge Mode (B)
-          </button>
-          <button type="button" id="speech-toggle" className="btn btn-mode" aria-pressed={speechOn} onClick={onSpeech}>
-            {speechOn ? 'Speech: On (S)' : 'Speech: Off, Earcons Only (S)'}
-          </button>
-          <button type="button" id="mute-toggle" className="btn btn-mode" aria-pressed={muteAll} onClick={onMute}>
-            Mute All Audio (M)
-          </button>
+          <ModeToggle id="eyes-free-toggle" pressed={eyesFree} onClick={onEyesFree} keyName="B">
+            Eyes-Free Challenge Mode
+          </ModeToggle>
+          <ModeToggle id="speech-toggle" pressed={speechOn} onClick={onSpeech} keyName="S">
+            {speechOn ? 'Speech: On' : 'Speech: Off, Earcons Only'}
+          </ModeToggle>
+          <ModeToggle id="mute-toggle" pressed={muteAll} onClick={onMute} keyName="M">
+            Mute All Audio
+          </ModeToggle>
         </div>
       </div>
-      <div className="ws-side-block ws-engine">
-        <p className="ws-side-label">Engine</p>
-        {engine}
-      </div>
+      {/* The pill says "Python Engine: ..." itself, so it needs no heading of its own. */}
+      <div className="ws-side-block ws-engine">{engine}</div>
     </>
   );
 }

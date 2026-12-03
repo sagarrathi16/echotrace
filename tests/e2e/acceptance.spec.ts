@@ -48,8 +48,9 @@ async function traceCode(page: Page, code: string): Promise<{ events: number; ho
   await runTrace(page);
   const s = await summary(page);
   const rows = await readRows(page);
-  const caption = await page.getByTestId('flame-radar').locator('figcaption').textContent().catch(() => null);
-  const flameTotal = caption ? Number(/of (\d+) steps/.exec(caption)?.[1] ?? Number.NaN) : null;
+  // The flame view's total work, in its own units (data-total on the figure; the caption gives shares, not totals).
+  const total = await page.getByTestId('flame-radar').getAttribute('data-total').catch(() => null);
+  const flameTotal = total === null ? null : Number(total);
   return { events: s.events, hotspots: s.hotspots, rows, flameTotal };
 }
 
