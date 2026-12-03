@@ -103,7 +103,9 @@ export function ProfileDropzone({ onText, onReject, error, status }: Props) {
 
   return (
     <section className="panel dropzone-panel" aria-labelledby={headingId} data-testid="profile-dropzone-panel">
-      <h3 id={headingId}>Bring your own trace</h3>
+      <div className="panel-head">
+        <h3 id={headingId}>Bring your own trace</h3>
+      </div>
       <div
         className={`dropzone${over ? ' dropzone-over' : ''}`}
         data-testid="profile-dropzone"

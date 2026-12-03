@@ -1,3 +1,4 @@
+import { FileDown } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { generateBugfixSpec } from '@echotrace/core';
 import type { TraceAnalysisResult } from '@echotrace/core';
@@ -51,7 +52,8 @@ export function BugfixDrawer({ analysis }: Props) {
     >
       <Dialog.Trigger asChild>
         <button type="button" id="bugfix-button" className="btn" disabled={!analysis}>
-          Export bugfix.md
+          <FileDown size={18} aria-hidden="true" />
+          <span className="btn-label">Export bugfix.md</span>
         </button>
       </Dialog.Trigger>
       <AnimatePresence>

@@ -13,7 +13,9 @@ interface Props {
 export function LiveTranscript({ announcement, entries }: Props) {
   return (
     <section className="panel" aria-labelledby="transcript-heading">
-      <h3 id="transcript-heading">Live transcript</h3>
+      <div className="panel-head">
+        <h3 id="transcript-heading">Live transcript</h3>
+      </div>
       {/* The only live region in the app: polite, never assertive. */}
       <div className="live-announcer" aria-live="polite" aria-atomic="true" data-testid="live-announcer">
         {announcement}

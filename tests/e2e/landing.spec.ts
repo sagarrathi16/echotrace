@@ -217,17 +217,17 @@ test.describe('FAQ and the demo legend', () => {
     expect(await seriousAxeViolations(page, 'faq-open')).toEqual([]);
   });
 
-  test('the "What am I looking at?" legend explains each panel in plain words', async ({ page }) => {
+  test('the Guide area explains each panel in plain words and lists the keys, with no clicking needed', async ({ page }) => {
     await openApp(page);
-    const trigger = page.getByRole('button', { name: 'What am I looking at?' });
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await trigger.click();
+    await page.getByRole('navigation', { name: 'Workspace sections' }).getByRole('button', { name: 'Guide' }).click();
+    await expect(page.getByRole('heading', { name: 'What am I looking at?' })).toBeVisible();
     for (const name of ['Source code', 'Radial sonar', 'Flame view', 'Call tree']) {
       await expect(page.locator('.legend-body dt', { hasText: name })).toBeVisible();
     }
-    expect(await seriousAxeViolations(page, 'legend-open')).toEqual([]);
+    await expect(page.locator('.legend-body')).toContainText('does not point at the bug');
+    await expect(page.locator('.ws-keys')).toContainText('Run the trace');
+    expect(await seriousAxeViolations(page, 'guide')).toEqual([]);
   });
-
   test('the story cards pick a bug hunt without running it, and say which one is selected', async ({ page }) => {
     await openApp(page);
     const card = page.getByRole('button', { name: /The runaway loop/ });

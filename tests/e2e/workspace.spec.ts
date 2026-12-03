@@ -195,41 +195,168 @@ test.describe('Keyboard shortcuts belong to the workspace', () => {
   });
 });
 
-test.describe('Layout and accessibility of the workspace', () => {
-  test('desktop: the controls sit on the left and the radar, flame view and results on the right, with no page scroll behind', async ({ page }) => {
+const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
+
+test.describe('Dashboard layout', () => {
+  test('desktop: header across the top, sidebar on the left, and a canvas that scrolls on its own', async ({ page }) => {
     await noCdn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
-    const left = (await page.locator('.ws-left').boundingBox())!;
-    const right = (await page.locator('.ws-right').boundingBox())!;
-    expect(left.x).toBeLessThan(right.x);
-    expect(Math.abs(left.y - right.y)).toBeLessThan(4);
-    expect(left.width).toBeGreaterThan(400);
-    expect(right.width).toBeGreaterThan(left.width);
-    // the toolbar fits on one row at this width: the close button is level with the toggles
-    const toggle = (await page.locator('#eyes-free-toggle').boundingBox())!;
+    const head = await box(page, '.ws-head');
+    const side = await box(page, '.ws-side');
+    const main = await box(page, '.ws-main');
+    expect(head.x).toBe(0);
+    expect(head.width).toBe(1440);
+    expect(side.x).toBe(0);
+    expect(side.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+    expect(side.width).toBeGreaterThan(200);
+    expect(side.width).toBeLessThan(300);
+    expect(main.x).toBeGreaterThanOrEqual(side.x + side.width - 1);
+
+    // the four actions and Close sit in the header, on one row
+    const run = await box(page, '#run-button');
     const close = (await page.getByRole('button', { name: 'Close workspace' }).boundingBox())!;
-    expect(Math.abs(toggle.y - close.y)).toBeLessThan(6);
-    // nothing scrolls sideways
-    expect(await page.evaluate(() => document.querySelector('.ws-body')!.scrollWidth - document.querySelector('.ws-body')!.clientWidth)).toBeLessThanOrEqual(0);
+    expect(run.y).toBeGreaterThanOrEqual(head.y);
+    expect(run.y + run.height).toBeLessThanOrEqual(head.y + head.height);
+    expect(Math.abs(run.y - close.y)).toBeLessThan(6);
+
+    // scrolling moves the canvas only: the header, sidebar and the page behind stay put
+    await page.locator('.ws-main').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect.poll(() => page.locator('.ws-main').evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await box(page, '.ws-head')).y).toBe(head.y);
+    expect((await box(page, '#run-button')).y).toBe(run.y);
+    expect((await box(page, '.ws-side')).y).toBe(side.y);
   });
 
-  test('phone: one column, nothing scrolls sideways, and the close button stays on screen', async ({ page }) => {
+  test('desktop: five metric tiles share a row, the program sits beside the file drop, and the code sits beside the sonar', async ({ page }) => {
+    await noCdn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    const tiles = page.locator('.kpi');
+    await expect(tiles).toHaveCount(5);
+    const ys = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(ys).size).toBe(1);
+
+    const program = await box(page, '#program-heading >> xpath=ancestor::section');
+    const drop = await box(page, '[data-testid="profile-dropzone-panel"]');
+    expect(program.x).toBeLessThan(drop.x);
+    expect(Math.abs(program.y - drop.y)).toBeLessThan(4);
+
+    const code = await box(page, '#editor-heading >> xpath=ancestor::section');
+    const sonar = await box(page, '#sonar-heading >> xpath=ancestor::section');
+    expect(code.x).toBeLessThan(sonar.x);
+    expect(Math.abs(code.y - sonar.y)).toBeLessThan(4);
+    expect(code.width).toBeGreaterThan(sonar.width);
+  });
+
+  test('metric tiles stay empty until a run, then repeat the numbers the summary reports', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    const tile = (name: string) => page.locator('.kpi', { hasText: name });
+    await expect(tile('Steps traced')).toContainText('-');
+    await expect(tile('Status')).toContainText('No run yet');
+
+    await choosePreset(page, PRESET.hunt1A);
+    await runTrace(page);
+    const s = await summary(page);
+    await expect(tile('Steps traced').locator('strong')).toHaveText(s.events.toLocaleString('en-US'));
+    await expect(tile('Hotspots').locator('strong')).toHaveText(String(s.hotspots));
+    await expect(tile('Status')).toContainText('Hotspot');
+
+    await choosePreset(page, PRESET.stressLoop);
+    await runTrace(page);
+    await expect(tile('Status')).toContainText('Halted');
+    await expect(tile('Steps traced').locator('strong')).toHaveText('5,000');
+  });
+
+  test('the sidebar scrolls the canvas to an area, moves focus there, and follows the scroll position back', async ({ page }) => {
+    await noCdn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await choosePreset(page, PRESET.hunt1A);
+    await runTrace(page);
+    const nav = page.getByRole('navigation', { name: 'Workspace sections' });
+    const item = (name: string) => nav.getByRole('button', { name });
+    await expect(nav.getByRole('button')).toHaveCount(8);
+    await expect(item('Overview')).toHaveAttribute('aria-current', 'true');
+
+    await item('Call tree').click();
+    await expect(item('Call tree')).toHaveAttribute('aria-current', 'true');
+    await expect(item('Overview')).not.toHaveAttribute('aria-current', 'true');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('ws-tree');
+    await expect.poll(() => page.locator('.ws-main').evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // the area lands at the top of the canvas, not under the header (the scroll is smooth, so wait for it to settle)
+    await expect.poll(async () => (await box(page, '#ws-tree')).y - (await box(page, '.ws-main')).y, { timeout: 5000 }).toBeLessThan(40);
+
+    // scrolling by hand moves the highlight; exactly one item is current
+    await page.locator('.ws-main').hover();
+    await page.mouse.wheel(0, -20_000);
+    await expect(item('Overview')).toHaveAttribute('aria-current', 'true');
+    await expect(nav.locator('[aria-current="true"]')).toHaveCount(1);
+
+    // and it works from the keyboard
+    await item('Compare').focus();
+    await page.keyboard.press('Enter');
+    await expect(item('Compare')).toHaveAttribute('aria-current', 'true');
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('ws-compare');
+  });
+
+  test('the last area stays highlighted after its sidebar click even though it cannot reach the top of a tall canvas', async ({ page }) => {
+    await noCdn(page);
+    await page.setViewportSize({ width: 1440, height: 1700 });
+    await openApp(page);
+    const nav = page.getByRole('navigation', { name: 'Workspace sections' });
+    await nav.getByRole('button', { name: 'Guide' }).click();
+    await expect(nav.getByRole('button', { name: 'Guide' })).toHaveAttribute('aria-current', 'true');
+    await page.waitForTimeout(900); // the smooth scroll has finished; the highlight must not slide to a neighbour
+    await expect(nav.getByRole('button', { name: 'Guide' })).toHaveAttribute('aria-current', 'true');
+    await expect(nav.locator('[aria-current="true"]')).toHaveCount(1);
+  });
+  test('tablet: the sidebar becomes one row of chips under the header, and the actions stay in the header', async ({ page }) => {
+    await noCdn(page);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await openApp(page);
+    const head = await box(page, '.ws-head');
+    const side = await box(page, '.ws-side');
+    const main = await box(page, '.ws-main');
+    expect(side.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+    expect(main.y).toBeGreaterThanOrEqual(side.y + side.height - 1);
+    const ys = await page.locator('.ws-nav-item').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(ys).size).toBe(1);
+    const run = await box(page, '#run-button');
+    expect(run.y + run.height).toBeLessThanOrEqual(head.y + head.height);
+    expect(await page.locator('.ws-main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('phone: the actions dock at the bottom of the screen, the last card clears the dock, and nothing scrolls sideways', async ({ page }) => {
     await noCdn(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openApp(page);
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
-    const left = (await page.locator('.ws-left').boundingBox())!;
-    const right = (await page.locator('.ws-right').boundingBox())!;
-    expect(right.y).toBeGreaterThan(left.y + left.height - 4);
-    expect(await page.evaluate(() => document.querySelector('.ws-body')!.scrollWidth - document.querySelector('.ws-body')!.clientWidth)).toBeLessThanOrEqual(0);
+
+    const run = await box(page, '#run-button');
+    expect(run.y + run.height).toBeGreaterThan(844 - 24);
+    expect(run.y + run.height).toBeLessThanOrEqual(844);
+    const bugfix = await box(page, '#bugfix-button');
+    expect(bugfix.x + bugfix.width).toBeLessThanOrEqual(390);
     const close = (await page.getByRole('button', { name: 'Close workspace' }).boundingBox())!;
     expect(close.x + close.width).toBeLessThanOrEqual(390);
-    expect(close.y).toBeGreaterThanOrEqual(0);
+    expect(close.width).toBeGreaterThanOrEqual(44);
+
+    await page.locator('.ws-main').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+    expect((await box(page, '#run-button')).y).toBe(run.y); // the dock does not move
+    const dockTop = (await box(page, '.ws-cmds')).y;
+    const lastCard = await box(page, '#ws-guide .ws-card:last-of-type');
+    expect(lastCard.y + lastCard.height).toBeLessThanOrEqual(dockTop + 1);
+
+    expect(await page.locator('.ws-main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('0 critical or serious axe violations in the opened workspace, traced, at desktop and phone width', async ({ page }) => {
+  test('0 critical or serious axe violations in the opened workspace, traced, at desktop, tablet and phone width', async ({ page }) => {
     await noCdn(page);
     await openApp(page);
     const found: string[] = [];
@@ -237,6 +364,8 @@ test.describe('Layout and accessibility of the workspace', () => {
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
     found.push(...(await seriousAxeViolations(page, 'workspace-desktop-traced')));
+    await page.setViewportSize({ width: 1000, height: 900 });
+    found.push(...(await seriousAxeViolations(page, 'workspace-tablet-traced')));
     await page.setViewportSize({ width: 390, height: 844 });
     found.push(...(await seriousAxeViolations(page, 'workspace-phone-traced')));
     expect(found).toEqual([]);
