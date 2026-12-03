@@ -1,5 +1,25 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { OFFLINE_LABEL, pillLabel } from '../src/components/PyodideStatusPill';
+import { OFFLINE_LABEL, PyodideStatusPill, pillLabel } from '../src/components/PyodideStatusPill';
+
+describe('Pyodide pill live region (REQ-02.1, REQ-04.2)', () => {
+  const html = (props: Parameters<typeof PyodideStatusPill>[0]): string => renderToStaticMarkup(createElement(PyodideStatusPill, props));
+
+  it('reads the state word only, so warm-up stages are not announced one by one', () => {
+    const warming = html({ state: 'warming', progressPct: 20 });
+    expect(warming).toContain('<span role="status" aria-live="polite">Python Engine: Warming</span>');
+    expect(warming).toContain('<span aria-hidden="true"> 20%</span>');
+    // The same live text at every stage: a stage change is not a live-region change.
+    expect(html({ state: 'warming', progressPct: 70 })).toContain('<span role="status" aria-live="polite">Python Engine: Warming</span>');
+  });
+
+  it('reads Ready and Offline in full', () => {
+    expect(html({ state: 'ready' })).toContain('<span role="status" aria-live="polite">Python Engine: Ready</span>');
+    expect(html({ state: 'offline' })).toContain(`<span role="status" aria-live="polite">${OFFLINE_LABEL}</span>`);
+    expect(html({ state: 'ready' })).not.toContain('aria-hidden');
+  });
+});
 
 describe('Pyodide pill label (REQ-02.1)', () => {
   it('shows Warming X% from the stage percentage', () => {

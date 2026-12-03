@@ -1,7 +1,7 @@
 import * as Accordion from '@radix-ui/react-accordion';
 import { Braces, FileJson, Plus, Terminal } from 'lucide-react';
 import { memo } from 'react';
-import { Reveal, Marquee, Ticker, WaveEdge } from './ui';
+import { Marquee, Reveal, Ticker, WaveEdge } from './ui';
 
 /* ------------------------------------------------------------------ keyboard, numbers, formats */
 
@@ -39,6 +39,9 @@ function KeysView() {
             </Reveal>
             <Reveal delay={0.08}>
               <p>EchoTrace was built keyboard-first. Inside the workspace these keys work everywhere, except while you are typing in the code box. Ctrl K works on every page.</p>
+              <p>
+                Using NVDA or JAWS? In browse mode the screen reader takes single letters first, so press B, S and M while the call tree has focus, or use Ctrl K.
+              </p>
             </Reveal>
           </div>
           <Reveal delay={0.1}>
@@ -112,7 +115,7 @@ const FAQ = [
   },
   {
     q: 'Can I use it with a screen reader?',
-    a: 'Yes, that is who it was built for. The call tree is a real tree grid. Captions are polite and delayed so they never pile up. Spoken summaries start off, so EchoTrace does not talk over your screen reader.',
+    a: 'Yes, that is who it was built for. After a run, Go to the culprit puts keyboard focus on the problem row of the call tree, a real tree grid whose rows read out the function, its line and whether it is a hotspot, followed by that line of code. While a sound plays, EchoTrace says only what is playing, then gives the result when the sound ends, so it never talks over what you are listening to. Its own spoken voice starts off, so it does not compete with your screen reader either.',
   },
   {
     q: 'Why use sound at all?',

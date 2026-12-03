@@ -88,7 +88,11 @@ sources:
 | Cards | One shape for every panel: a heading row with a hairline, then content. Inset surfaces (editor, call tree, drop zone) are darker than the card so data reads as a well. |
 | Narrow screens | Below 1100 px the sidebar becomes one scrolling row of chips under the header (sections, then listening switches, then the engine). Below 900 px the four actions dock at the bottom of the screen, and below 560 px Close and Export keep their accessible names but show only an icon. Wide screens put the program beside the file drop, and the code beside the sonar, from 1240 px. |
 | Launch panel | The Try-it section: guide steps, **Open the workspace**, **Upload a file** (the visible button opens a visually hidden native file input) and three story cards. A paste or a dropped file anywhere on the story page opens the workspace with it imported. |
-| Python status pill | Only in the workspace sidebar foot. The navbar and the story page carry no engine status. |
+| Python status pill | Only in the workspace sidebar foot. The navbar and the story page carry no engine status. Only the state word is in its polite region ("Warming", then "Ready" or "Offline"); the stage percentage is shown but not read. |
+| Go to the culprit | A primary button under the latest finding, and a palette action. It opens the culprit's branch, makes it the active row, moves keyboard focus into the call tree, plays its sound and reads its line of code. Shown only when a run has a culprit; in Eyes-Free mode its label drops the name. |
+| Call tree columns | Frame, Line, Depth, Hotspot / Ticks, Status. Bare numbers carry visually hidden words (line, depth), so a row read aloud is a sentence: "priceCart line 11 depth 2 Hotspot 6 ticks Hotspot". |
+| Narration | While a sound plays, the live region says only what is playing ("Playing Run A, the slow shopping cart", then "Now Run B ..."), and the result once the sound ends, in words rather than arrows. Stop cancels the result. Per-call hotspot captions go to the visible transcript log, once per frame and run. |
+| Story-page announcer | A visually hidden polite region in `main`. It takes announcements only while the workspace is closed (the workspace has its own region), so the hero and the Hear-it tiles are narrated for a screen reader. |
 | Sticky steps | The step list stays pinned; the active step follows scroll position (`aria-current="step"`). |
 | Command palette | `Ctrl+K` (or `Cmd+K`): jump to a section or run an action. cmdk inside a Radix dialog. |
 | FAQ | Radix accordion. |
@@ -99,5 +103,7 @@ sources:
 - Every interactive element is reachable and operable by keyboard with a visible focus ring (3px, 2px offset).
 - Text contrast at least 4.5:1 on both band colours. Control borders at least 3:1.
 - Decorative graphics are `aria-hidden`. Anything that animates respects `prefers-reduced-motion`.
-- The workspace is a modal dialog: named, focus-trapped, closes on Escape, hands focus back. B, S and M only act while it is open.
+- The workspace is a modal dialog: named, focus-trapped, closes on Escape, hands focus back. B, S and M only act while it is open. NVDA and JAWS take single letters in browse mode, so every letter action also exists as a button and in the Ctrl+K palette, and the guide says so.
+- Speech never covers the sound for long: during playback the live region gets one short line as the sound starts and the result after it ends.
+- Forced colours (Windows High Contrast): any state drawn with a background (a pressed toggle's disc, the active call-tree row, the highlighted source lines) is redrawn with system colours (`Highlight`, `HighlightText`).
 - The live demo's test ids and element ids are a contract with `tests/e2e`; do not rename them.

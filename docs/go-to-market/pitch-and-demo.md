@@ -47,41 +47,44 @@
 
 ### Beat-by-Beat Script (`0:00` – `2:35`)
 
-#### **0:00–0:20 (`20s`) — The 6-Second Blindfold Challenge (`TOP3-01`, `TOP3-03`, `TOP3-05`)**
-- **Screen Action:** Start directly in **Eyes-Free Mode (`B`)**—code pane veiled behind the dark-room curtain, Radial Echolocation Radar centered. Click **Compare Run A vs. Run B**.
-- **What Judges See & Hear:**
-  - `0:04–0:07`: **Run A** plays a calm, even 4-beat `sine` pulse (`cyan` radial ripples).
-  - `0:07–0:11`: `300 ms` gap -> **Run B** erupts into an accelerating sawtooth N+1 stutter (`amber` shockwave rings on the Radial Radar while the beat-synced cursor locks every burst onto `line 12` and its `role="treegrid"` row) + `aria-live` caption `"Run B regression: +380% steps, N+1 hotspot in fetchUserOrders"`.
-  - `0:12–0:20`: Press `Alt+ArrowDown` inside `role="treegrid"` -> press **`B`** to lift the Blindfold Curtain, revealing the exact highlighted culprit line!
-- **Voiceover (~45 words):**
-  > *"Don't look at any code—just listen for four seconds. Here's Run A... Now Run B. You just heard an N+1 loop regression before reading a single line. In Eyes-Free Mode, one shortcut jumps straight to the culprit—lift the veil, and EchoTrace pins the exact line."*
+> **Checked against the build on `2026-12-03`:** every button name, caption and number below is what the app in this repository shows (`tests/e2e/blind-first.spec.ts`, `node scripts/test-mcp-loop.mjs`). Run A is the **slow** cart and Run B is the **fix**. Re-check this script after any change to the presets. Total voiceover is about 300 words in 155 s, so the sound gets moments to itself.
 
-#### **0:20–0:55 (`35s`) — Live Proportionality + Real `.cpuprofile` Drop-In (`TOP3-02`, `G4`)**
+#### **0:00–0:20 (`20s`) — Hear the bug, then its fix, before reading code (`TOP3-01`, `TOP3-05`)**
+- **Screen Action:** Open the live URL. Say the first sentence, press **Hear a bug, then its fix** in the hero, and stay quiet for the 7 seconds of sound.
+- **What Judges See & Hear:**
+  - `0:03–0:08`: **Run A, the slow shopping cart.** One soft pluck, then 7 sawtooth bursts about 0.67 s apart (4.7 s in all): `priceCart` calling `findProduct` once per cart item. The radar turns amber; the caption reads "The slow version. Hear the buzzing stutter? That is wasted work, repeated over and over."
+  - `0:08`: 300 ms of silence.
+  - `0:08–0:10`: **Run B, the Map fix.** About 1.7 s of soft plucks and higher triangle notes, no stutter. Caption: "The fixed version. The same job, calm and quiet."
+  - A screen reader hears the same story from the page's polite region: "Playing Run A, the slow shopping cart." / "Now Run B, the fixed shopping cart." / "Done. Run B took 9 fewer steps (49 to 40), hotspots went from 7 to 0."
+- **Voiceover (~40 words):**
+  > *"Don't read anything. Just listen. ... That buzzing is a shopping cart searching the whole catalogue again for every item. Now the fix: the same job, calm. You heard the bug, and its fix, before seeing a line of code."*
+
+#### **0:20–0:55 (`35s`) — Find it without looking, then in a real profile (`TOP3-02`, `TOP3-03`)**
 - **Screen Action:**
-  1. (`0:20–0:32`) Edit the visible TypeScript loop bound (`12 -> 4`) and re-run (`Ctrl+Enter`) — step count, Flame-Radar spike, and audio burst drop proportionally (`G4` anti-stub proof). Toggle `S` (`Mute Speech / Earcons Only`) while stepping rapidly (`20` keys) to prove zero `aria-live` chatter flood.
-  2. (`0:32–0:55`) Drag-and-drop a real **V8 `.cpuprofile`** file onto the Profile Dropzone. Within `<200ms`, the Radial Radar and `role="treegrid"` populate from real sample hit counts; press `Alt+ArrowDown` to land immediately on the hottest bottleneck node (`renderInvoiceRows`) and replay its burst (`Enter`).
-- **Voiceover (~70 words):**
-  > *"Zero canned JSON: drop the loop bound from 12 to 4 and steps, sonar rings, and pulses drop live. And EchoTrace goes beyond toy snippets—drop in a real multi-megabyte V8 `.cpuprofile` from Node or Chrome, and our pure-TypeScript parser maps thousands of samples straight into the Radial Radar and semantic `role='treegrid'`, so one `Alt+ArrowDown` lands on your hottest bottleneck."*
+  1. (`0:20–0:38`) Scroll to **Try it**, press **Open the workspace**, choose the story card **The slow shopping cart**, press **Run trace**. The finding reads "Traced 49 steps across depth 3. Hotspot: priceCart at line 11 calls findProduct 6 times, and every call runs its own loop (21 loop ticks in all)." Press **B**: the code is veiled. Press **Go to the culprit in the call tree** (in Eyes-Free mode the button does not name the culprit): focus lands on the `priceCart` row and its stutter plays again. Press **B** again to lift the veil, then **Code and sonar** in the sidebar: line 11 is highlighted, and the transcript shows "Source revealed. Culprit: priceCart, line 11, ... Code: function priceCart(ids) {".
+  2. (`0:38–0:55`) Choose **A real slow-down file** (Hunt 3, a recorded `node --cpu-prof` run) and press **Run trace**: "Profiled 285 samples across depth 12. Hotspot: findProduct (270 samples) at line 3." Press **Go to the culprit**: focus jumps 12 levels down (`checkout > lineTotal > findProduct`). Optionally drag your own `.cpuprofile` or a failing test log onto the window; it is parsed in the browser and never uploaded.
+- **Voiceover (~75 words):**
+  > *"Now hide the code. One button puts keyboard focus on the culprit, and you hear its stutter again. Lift the veil: line 11, priceCart, calling findProduct six times. For a screen reader every row is a sentence: function, line, depth, state, then the line of code. And it reads real files: a Chrome or Node CPU profile, or a failing test log. Twelve levels deep, one action lands on the function holding 270 of 285 samples."*
 
 #### **0:55–1:40 (`45s`) — Closed-Loop Kiro `bugfix.md` + 5-Tool MCP + Crew + Blocking Hooks (`TOP3-04`, `RT-05`)**
 - **Screen Action:**
-  1. (`0:55–1:12`) Click **Export Kiro `bugfix.md`** -> show the generated 3-block Kiro Bugfix Spec (`Current Behavior` / `Expected Behavior` / `SHALL CONTINUE TO`) and switch to Kiro IDE (`echotrace/`).
-  2. (`1:12–1:28`) Show Kiro Crew (`app.json` + `trace-profiler`, `audio-composer`, `aria-navigator` with explicit `"resources"`) calling `trace-sonifier` MCP (`inspect_trace`, `export_bugfix_spec`, `compare_traces`) backed by the exact same `@echotrace/core`, fixing the hotspot and showing **`compare_traces` confirm `hotspotDelta: -1`**.
+  1. (`0:55–1:12`) Back on **The slow shopping cart**, press **Export bugfix.md**. Show the 3 blocks: Current Behavior says `priceCart` "calls `findProduct` (line 4) 6 times, and those calls take 21 loop ticks and 27 steps ... (N+1)"; Expected Behavior asks that each `findProduct` call be made cheap "so the 21 loop ticks spent inside `findProduct` fall to near zero"; Unchanged Behavior uses `SHALL CONTINUE TO`. Press **Copy markdown** and switch to Kiro IDE (`echotrace/`).
+  2. (`1:12–1:28`) Show Kiro Crew (`app.json` + `trace-profiler`, `audio-composer`, `aria-navigator` with explicit `"resources"`) calling `trace-sonifier` MCP (`inspect_trace`, `export_bugfix_spec`, `compare_traces`) backed by the exact same `@echotrace/core`, applying the Map fix and showing **`compare_traces` confirm `hotspotDelta: -7`** ("Steps 49 -> 40 (-9, -18.4%); hotspots 7 -> 0"). Restart the MCP server first if `packages/core` was rebuilt since Kiro started it, so it serves the current wording.
   3. (`1:28–1:40`) Trigger `v1` `.kiro/hooks/trace-a11y-gate.json` (`PreTaskExec` `exit 2` / `Stop` JSON `block`) on a deliberate invariant regression -> resolve and show `npm run verify:kiro` green (`exit 0`).
 - **Voiceover (~95 words):**
-  > *"Click Export Kiro Bugfix Spec to turn that acoustic anomaly into a 3-block Kiro `bugfix.md`. Inside Kiro IDE, our Kiro Crew—backed by our 5-tool `trace-sonifier` stdio MCP and `echotrace` Power—diagnoses the hotspot from the exact same `@echotrace/core` package, applies the fix, and verifies via `compare_traces` that the stutter vanished. Meanwhile, EARS PBT and zero-credit `v1` `PreTaskExec` and `Stop` hooks physically block any regression to monotonicity, circuit bounds, or `role='treegrid'` invariants."*
+  > *"Press Export bugfix.md to turn that stutter into a 3-block Kiro bugfix spec that names the repeated call and the 21 loop ticks to remove. Inside Kiro IDE, our Kiro Crew—backed by our 5-tool `trace-sonifier` stdio MCP and `echotrace` Power—diagnoses the hotspot from the exact same `@echotrace/core` package, applies the fix, and verifies via `compare_traces` that the stutter vanished. Meanwhile, EARS PBT and zero-credit `v1` `PreTaskExec` and `Stop` hooks physically block any regression to monotonicity, circuit bounds, or `role='treegrid'` invariants."*
 
 #### **1:40–2:15 (`35s`) — Background Pyodide `sys.settrace` + Infinite-Loop Circuit Breaker (`RT-01`)**
 - **Screen Action:**
-  1. (`1:40–1:55`) Switch back to the browser SPA, select **Python (`sys.settrace`)** (`Python Engine: Ready`), and run `def loop(n): return loop(n+1); loop(0)`.
-  2. (`1:55–2:15`) Watch steps halt cleanly at **`maxSteps: 5000`**, hear the descending discordant chime, see the crimson Radial Radar halt marker, and watch focus land on `TraceLimitExceeded` (`"Halted at step 5000: TraceLimitExceeded in loop(n), depth 64"`). Prove zero UI freeze by pressing `ArrowUp` and clicking Reset immediately (`Worker.terminate()` guards tight `while True` at `2500ms`).
+  1. (`1:40–1:55`) Switch back to the browser, check the sidebar says **Python Engine: Ready**, choose the story card **The runaway loop** (`def loop(n): return loop(n + 1)`) and press **Run trace**. The finding reads "Halted at step 997: TraceLimitExceeded in loop() at depth 997, line 1." (Python's own recursion limit trips first, inside the 5,000-step and 2.5 s limits), with the red circuit-breaker banner. Press **Play sound**: the notes climb, then the descending halt chime.
+  2. (`1:55–2:15`) Choose **Stress: while (true) (step guard)** in the Acoustic Bug Hunt list and run it: halted at **5,000** steps. Then **Stress: native regex (watchdog kills the Worker)**: native work the tracer cannot see is killed by the 2,500 ms watchdog, a clean Worker starts, and "Circuit breaker restarts" goes to 1. Press the arrow keys in the call tree right away to show the page never froze.
 - **Voiceover (~65 words):**
-  > *"Switch to live Python `sys.settrace` inside a network-isolated Pyodide Worker. Run an infinite recursion: at 5,000 steps our circuit breaker trips cleanly, plays the discordant halt chime, and lands screen-reader focus directly on `TraceLimitExceeded`. Even tight `while True` loops terminate via `Worker.terminate()` at 2.5 seconds with zero UI freeze."*
+  > *"Python runs too, under sys.settrace in a network-isolated Pyodide Worker. An endless recursion halts cleanly, with a falling chime and the exact frame named. A tight while-true stops at five thousand steps. And work the tracer cannot see, like a runaway regular expression, is killed by a 2.5-second watchdog, with a fresh Worker ready. The page never freezes."*
 
 #### **2:15–2:35 (`20s`) — Resolved Audio Closer, Clean Repo & Live `$0/mo` URL**
-- **Screen Action:** Play the fixed Run B chord (`"0 hotspots — verified"`), flash `@axe-core/playwright` `0 violations` + `npm run verify:kiro -- --offline-fallback` green + public GitHub (`/.kiro/`, `app.json`, MIT `LICENSE`), and end on the live `$0/mo` HTTPS URL.
+- **Screen Action:** In the workspace's **Before and after** card press **Compare Run A vs Run B**: the chips read Steps `-9 (-18.4%)`, Hotspots `-7`, and Run B plays calm. Then flash the Playwright run (128 passed, including axe-core with 0 critical or serious violations) + `npm run verify:kiro -- --offline-fallback` green + public GitHub (`/.kiro/`, `app.json`, MIT `LICENSE`), and end on the live `$0/mo` HTTPS URL.
 - **Voiceover (~45 words):**
-  > *"Hear that clean chord—bug resolved. EchoTrace: Acoustic Code Sonar ships as one `$0/mo` static web app with zero servers, zero API keys, zero `axe-core` violations, and root `/.kiro/` + Kiro Crew `app.json`. Try the live URL and hear your code's bugs."*
+  > *"Hear that? Calm. Bug resolved, and measured: nine fewer steps, zero hotspots. EchoTrace: Acoustic Code Sonar is one static web app, zero servers, zero API keys, zero serious accessibility violations, with the whole Kiro harness in the repo. Try the live URL and hear your code."*
 
 ---
 

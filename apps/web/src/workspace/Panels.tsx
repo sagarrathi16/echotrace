@@ -1,4 +1,5 @@
 import type { TraceAnalysisResult } from '@echotrace/core';
+import { Crosshair } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { isProfileKind } from '../ingest';
 import type { ViewLanguage } from '../presets';
@@ -44,6 +45,11 @@ interface OverviewProps {
   busy: boolean;
   runError: string | null;
   restarts: number;
+  /** The frame behind the finding (halt, exception or top hotspot), or null when the run is healthy. */
+  culprit: { name: string; line: number } | null;
+  /** Eyes-Free Challenge Mode is on: the button must not give the answer away. */
+  hideCulpritName: boolean;
+  onGoToCulprit: () => void;
 }
 
 type Tone = 'calm' | 'hot' | 'fault' | 'idle';
@@ -67,7 +73,7 @@ function Tile({ label, value, hint, tone = 'calm', testId }: { label: string; va
   );
 }
 
-export function Overview({ analysis, shown, busy, runError, restarts }: OverviewProps) {
+export function Overview({ analysis, shown, busy, runError, restarts, culprit, hideCulpritName, onGoToCulprit }: OverviewProps) {
   const status = statusOf(analysis);
   const time = shown
     ? isProfileKind(shown.language)
@@ -107,6 +113,14 @@ export function Overview({ analysis, shown, busy, runError, restarts }: Overview
         {analysis && (
           <p className="summary" data-testid="summary" data-halted={analysis.haltedByLimit ? 'true' : 'false'} data-hotspots={analysis.hotspotCount} data-events={analysis.totalEvents}>
             {analysis.diagnosticSummary}
+          </p>
+        )}
+        {analysis && culprit && !busy && (
+          <p className="finding-actions">
+            <button type="button" id="culprit-button" className="btn btn-primary" onClick={onGoToCulprit} data-testid="culprit-button">
+              <Crosshair size={18} aria-hidden="true" />
+              {hideCulpritName ? 'Go to the culprit in the call tree' : `Go to the culprit: ${culprit.name}, line ${culprit.line}`}
+            </button>
           </p>
         )}
         {analysis?.haltedByLimit && (
@@ -289,6 +303,10 @@ export function GuidePanel() {
             </div>
           ))}
         </dl>
+        <p className="muted ws-keys-note" data-testid="screen-reader-keys-note">
+          With NVDA or JAWS in browse mode, the screen reader takes single letters first (B jumps to the next button). Press B, S and M while the call tree
+          has focus, or press Ctrl + K and type the action. Go to the culprit, under the latest finding, moves focus straight into the call tree.
+        </p>
       </Card>
     </div>
   );

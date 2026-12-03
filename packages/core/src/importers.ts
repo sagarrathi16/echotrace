@@ -123,10 +123,13 @@ function finalizeResult(roots: CallTreeNode[], all: readonly CallTreeNode[], opt
   };
   if (opts.elided > 0) result.elidedFrames = opts.elided;
   const verb = opts.noun === 'samples' ? 'Profiled' : 'Parsed';
+  // Imported frames count samples (profiles) or repeats of one frame (logs), not loop iterations.
+  const ticks = opts.noun === 'samples' ? ' ($1 samples) at line' : ' (repeated $1 times) at line';
   result.diagnosticSummary =
     summarize(result, all)
       .replace(/^Traced (\d+) steps/, `${verb} $1 ${opts.noun}`)
-      .replace(/ after (\d+) steps\./, ` after $1 ${opts.noun}.`) +
+      .replace(/ after (\d+) steps\./, ` after $1 ${opts.noun}.`)
+      .replace(/ \((\d+) loop ticks\) at line/, ticks) +
     (opts.truncated ? ` Tree truncated at ${opts.maxNodes} nodes.` : '') +
     (opts.elided > 0 ? ` ${opts.elided} frames deeper than ${MAX_TREE_DEPTH} levels were folded.` : '');
   return result;

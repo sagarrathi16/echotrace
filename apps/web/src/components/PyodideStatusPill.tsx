@@ -16,18 +16,25 @@ interface Props {
   progressPct?: number | undefined;
 }
 
+/**
+ * Only the state word lives in the polite status region, so a screen reader hears "Warming" once and then "Ready" or
+ * "Offline", instead of every stage percentage (which could also cut off a run summary). The percentage is shown, not read.
+ */
 export function PyodideStatusPill({ state, detail, progressPct }: Props) {
+  const full = pillLabel(state, progressPct);
+  const spoken = state === 'warming' ? 'Python Engine: Warming' : full;
   return (
     <span
       className={`pill pill-${state}`}
-      role="status"
-      aria-live="polite"
       data-testid="pyodide-pill"
       data-state={state}
       data-progress={state === 'warming' ? Math.round(progressPct ?? 0) : undefined}
       title={detail}
     >
-      {pillLabel(state, progressPct)}
+      <span role="status" aria-live="polite">
+        {spoken}
+      </span>
+      {state === 'warming' && <span aria-hidden="true">{full.slice(spoken.length)}</span>}
     </span>
   );
 }

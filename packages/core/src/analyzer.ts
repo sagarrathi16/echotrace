@@ -152,6 +152,44 @@ export function markHotspots(roots: readonly CallTreeNode[], limits: TraceLimits
   }
 }
 
+/** The N+1 pattern under one frame: a callee it calls again and again, each call doing real work. */
+export interface RepeatedCalls {
+  /** Name of the repeated callee. */
+  name: string;
+  /** Line of the first repeated call's frame. */
+  line: number;
+  /** How many times the parent called it. */
+  count: number;
+  /** Loop ticks summed over those calls. */
+  loopTicks: number;
+  /** Steps summed over those calls, including their own callees. */
+  steps: number;
+}
+
+/**
+ * The biggest group of same-named hotspot children under `node` (the calls `markHotspots` flagged as N+1),
+ * or null when `node` has no such group. Ties go to the group with more steps, then to the earlier one.
+ */
+export function repeatedCalls(node: CallTreeNode): RepeatedCalls | null {
+  if (node.children.length < N_PLUS_ONE_SIBLING_THRESHOLD) return null;
+  const groups = new Map<string, CallTreeNode[]>();
+  for (const child of node.children) {
+    if (!child.isHotspot) continue;
+    const g = groups.get(child.name);
+    if (g) g.push(child);
+    else groups.set(child.name, [child]);
+  }
+  let best: RepeatedCalls | null = null;
+  for (const [name, group] of groups) {
+    if (group.length < N_PLUS_ONE_SIBLING_THRESHOLD) continue;
+    const steps = group.reduce((sum, c) => sum + c.totalSteps, 0);
+    if (best && (group.length < best.count || (group.length === best.count && steps <= best.steps))) continue;
+    const loopTicks = group.reduce((sum, c) => sum + c.loopTicks, 0);
+    best = { name, line: (group[0] as CallTreeNode).line, count: group.length, loopTicks, steps };
+  }
+  return best;
+}
+
 export interface AnalyzeOptions {
   language: TraceLanguage;
   limits?: TraceLimits;
@@ -199,6 +237,15 @@ export function summarize(
   const base = `Traced ${result.totalEvents} steps across depth ${result.maxDepth}.`;
   const top = [...result.hotspotFrames].sort((a, b) => b.loopTicks - a.loopTicks || b.totalSteps - a.totalSteps)[0];
   if (top) {
+    // An N+1 hotspot is explained by the calls it repeats, not by its own loop count.
+    const repeated = repeatedCalls(top);
+    if (repeated) {
+      const work =
+        repeated.loopTicks > 0
+          ? `every call runs its own loop (${repeated.loopTicks} loop ticks in all)`
+          : `every call repeats the same work (${repeated.steps} steps in all)`;
+      return `${base} Hotspot: ${top.name} at line ${top.line} calls ${repeated.name} ${repeated.count} times, and ${work}.`;
+    }
     return `${base} Hotspot: ${top.name} (${top.loopTicks} loop ticks) at line ${top.line}.`;
   }
   return `${base} No hotspots.`;

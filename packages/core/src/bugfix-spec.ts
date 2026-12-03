@@ -1,4 +1,4 @@
-import { flattenTree } from './analyzer.js';
+import { flattenTree, repeatedCalls } from './analyzer.js';
 import type { CallTreeNode, TraceAnalysisResult } from './types.js';
 
 function slugify(text: string): string {
@@ -29,17 +29,27 @@ export function generateBugfixSpec(analysis: TraceAnalysisResult, featureSlug?: 
   const unchanged: string[] = [];
 
   if (top) {
+    const repeated = repeatedCalls(top);
     const related = new Map<string, number>();
-    for (const h of hotspots) if (h.id !== top.id) related.set(h.name, (related.get(h.name) ?? 0) + 1);
+    for (const h of hotspots) {
+      // The repeated callee is described on its own below, so it is not listed again here.
+      if (h.id !== top.id && h.name !== repeated?.name) related.set(h.name, (related.get(h.name) ?? 0) + 1);
+    }
     const relatedText =
       related.size > 0
         ? ` Related hotspot frames: ${[...related].map(([name, count]) => `\`${name}\` x${count}`).join(', ')}.`
         : '';
+    const repeatedText = repeated
+      ? ` It calls \`${repeated.name}\` (line ${repeated.line}) ${repeated.count} times, and those calls take ${repeated.loopTicks} loop ticks and ${repeated.steps} steps: the same work is repeated once per item (N+1).`
+      : '';
     current.push(
-      `1.1 WHEN \`${top.name}\` runs (line ${top.line}, depth ${top.depth}) THEN the system executes ${top.loopTicks} loop ticks and ${top.totalSteps} total steps, flagged as a hotspot (${analysis.hotspotCount} hotspot frame(s), ${analysis.totalEvents} steps overall).${relatedText}`,
+      `1.1 WHEN \`${top.name}\` runs (line ${top.line}, depth ${top.depth}) THEN the system executes ${top.loopTicks} loop ticks and ${top.totalSteps} total steps, flagged as a hotspot (${analysis.hotspotCount} hotspot frame(s), ${analysis.totalEvents} steps overall).${repeatedText}${relatedText}`,
     );
+    // For an N+1 the parent's own loop is fine (it visits each item once); the repeated work inside the callee is the defect.
     expected.push(
-      `2.1 WHEN \`${top.name}\` runs with the same input THEN the system SHALL complete with materially fewer than ${top.loopTicks} loop ticks (for example by replacing per-item lookups with a single indexed lookup) and SHALL NOT be flagged as a hotspot.`,
+      repeated
+        ? `2.1 WHEN \`${top.name}\` runs with the same input THEN the system SHALL make each \`${repeated.name}\` call cheap (for example one lookup through an index such as a Map built once, or one batched call for all items), so the ${repeated.loopTicks} loop ticks spent inside \`${repeated.name}\` fall to near zero and neither \`${top.name}\` nor \`${repeated.name}\` is flagged as a hotspot.`
+        : `2.1 WHEN \`${top.name}\` runs with the same input THEN the system SHALL complete with materially fewer than ${top.loopTicks} loop ticks (for example by caching, indexing or batching the work each iteration repeats) and SHALL NOT be flagged as a hotspot.`,
     );
   }
   if (limited) {

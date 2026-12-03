@@ -4,7 +4,7 @@
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
 > **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
-> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, full-window workspace, deployed). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
+> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, full-window workspace, deployed; Wave 4f blind-first review: 213 unit tests and 128 Playwright tests passing). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
 
 ---
 
@@ -37,14 +37,14 @@ When a program slows down, repeats wasted work, or gets stuck in an infinite loo
 Open the site and press **Hear a bug, then its fix**, or scroll to **Try it** and press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** in Try it, or drop or paste one anywhere on the story page, and the workspace opens with that file analysed. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
 
 1. **Hunt 1 — The Slow Shopping Cart (`Run A vs. Run B`):** Compare a slow nested cart lookup against a fast indexed fix. *(Instant JS/TS browser runner, `< 100 ms`)*
-2. **Hunt 2 — The Runaway Spiral (Infinite Loop Safety):** Run Python code that repeats forever—watch EchoTrace catch it at 5,000 steps (`<= 2.5 s`) and shut it down cleanly without freezing your browser.
+2. **Hunt 2 — The Runaway Spiral (Infinite Loop Safety):** Run Python code that recurses forever—watch EchoTrace halt it (Python's recursion limit trips at step 997, inside the 5,000-step and 2.5 s limits; a `while True:` loop is stopped at 5,000 steps) and shut it down cleanly without freezing your browser.
 3. **Hunt 3 — Real App Slowdown File (`.cpuprofile` & Error Logs):** Drop a real Chrome/Node performance recording or test crash log into the window and navigate straight to the slowest function by keyboard or ear.
 
 ---
 
 ## Who EchoTrace Helps
 
-- **Blind & Low-Vision Developers:** Full keyboard-only navigation and polite screen-reader summaries instead of inaccessible visual-only flamegraphs.
+- **Blind & Low-Vision Developers:** Full keyboard-only navigation and polite screen-reader summaries instead of inaccessible visual-only flamegraphs. After a run, **Go to the culprit** puts keyboard focus on the problem row of the call tree; every row reads as a sentence (function, line, depth, loop ticks, state) and the spoken caption adds that line of code. While a sound plays, EchoTrace says only what is playing, then the result when the sound ends, so speech never covers the sound you are listening to. The story page speaks too: the hero's before/after names each half and reads the result. Windows High Contrast keeps toggle states, the active row and the culprit line visible.
 - **Any Software Engineer:** Catch hidden loop regressions and multi-megabyte trace bottlenecks in seconds—even while looking away or watching a muted visual sonar.
 - **Kiro Teams:** Connect sound diagnosis directly to Kiro's spec, multi-agent Crew, MCP server, and automated regression guardrails.
 
@@ -105,7 +105,8 @@ echotrace/
 ├── scripts/verify-kiro.mjs     # Cross-platform Kiro verification & hook gate script
 ├── scripts/serve-dist.mjs      # Serves apps/web/dist with the same _headers Cloudflare Pages applies (used by Playwright)
 ├── scripts/smoke-live.mjs      # Smoke test of a deployed URL (headers, Workers, Pyodide, axe)
-├── AGENTS.md                   # Root Kiro working agreement`n├── DESIGN.md                   # Visual design language (palette, type, motion, accessibility rules)
+├── AGENTS.md                   # Root Kiro working agreement
+├── DESIGN.md                   # Visual design language (palette, type, motion, accessibility rules)
 ├── KIRO_HANDOFF.md             # Wave 0–4 orchestration, skills, and model guide
 ├── app.json                    # Kiro Crew App manifest
 ├── LICENSE                     # MIT License

@@ -105,8 +105,9 @@ export async function readRows(page: Page): Promise<GridRow[]> {
         hotspot: r.classList.contains('tg-hotspot'),
         active: r.id === activeId,
         frame: (cells[0]?.textContent ?? '').replace(/^[▾▸·]/, '').trim(),
-        ticks: Number(/(\d+) ticks/.exec(cells[2]?.textContent ?? '')?.[1] ?? Number.NaN),
-        status: (cells[3]?.textContent ?? '').trim(),
+        // cells: Frame, Line, Depth, Hotspot / Ticks, Status
+        ticks: Number(/(\d+) ticks/.exec(cells[3]?.textContent ?? '')?.[1] ?? Number.NaN),
+        status: (cells[4]?.textContent ?? '').trim(),
       };
     });
   });

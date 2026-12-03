@@ -17,7 +17,8 @@ interface Props {
   onAnnounce?: (text: string) => void;
 }
 
-const HEADERS = ['Frame', 'Depth', 'Hotspot / Ticks', 'Status'] as const;
+/** Line sits beside the frame so a row read aloud says where the frame is ("findProduct, line 4, depth 3 ..."). */
+const HEADERS = ['Frame', 'Line', 'Depth', 'Hotspot / Ticks', 'Status'] as const;
 
 /**
  * WAI-ARIA treegrid with aria-activedescendant focus management.
@@ -128,7 +129,17 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
             </span>
             {row.values[0]}
           </div>
+          {/* Hidden words make bare numbers self-explaining when a screen reader reads the whole row. */}
           <div role="gridcell" className="tg-cell">
+            {!row.fold && (
+              <>
+                <span className="visually-hidden">line </span>
+                {row.line}
+              </>
+            )}
+          </div>
+          <div role="gridcell" className="tg-cell">
+            {row.values[1] !== '' && <span className="visually-hidden">depth </span>}
             {row.values[1]}
           </div>
           <div role="gridcell" className="tg-cell">

@@ -1,6 +1,6 @@
 import { flattenTree } from './analyzer.js';
-import { DEFAULT_TRACE_LIMITS } from './types.js';
 import type { AudioTimbre, CallTreeNode, SonificationCue, SonificationSchedule, TraceAnalysisResult } from './types.js';
+import { DEFAULT_TRACE_LIMITS } from './types.js';
 
 const C4_HZ = 261.63;
 const PENTATONIC_SEMITONES = [0, 3, 5, 7, 10] as const;
@@ -153,7 +153,7 @@ export function sonifyAnalysis(result: TraceAnalysisResult): SonificationSchedul
       density = computePulseDensity(effectiveTicks);
       gain = clamp(0.24 + Math.min(0.1, node.loopTicks / 280), 0.24, 0.34);
       durationMs = clamp(Math.round((density.pulseCount / Math.max(1, density.pulseRateHz)) * 1000), 180, 700);
-      caption = `Hotspot: ${node.name}, ${node.loopTicks} loop ticks, line ${line}`;
+      caption = `Hotspot: ${node.name}, ${node.loopTicks} loop ${node.loopTicks === 1 ? 'tick' : 'ticks'}, line ${line}`;
     } else if (node.depth >= 3) {
       timbre = 'triangle';
       gain = clamp(0.14 + Math.min(0.06, (node.depth - 3) * 0.01), 0.14, 0.2);

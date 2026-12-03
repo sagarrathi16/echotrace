@@ -28,30 +28,42 @@ import type { IngestKind } from './ingest';
 import { checkFileSize, importNote, ingestProfileText, isProfileKind } from './ingest';
 import type { ViewLanguage } from './presets';
 import { PRESETS } from './presets';
-import { CommandPalette } from './site/CommandPalette';
 import type { PaletteAction } from './site/CommandPalette';
+import { CommandPalette } from './site/CommandPalette';
 import { Hero } from './site/Hero';
+import { Launch } from './site/Launch';
 import { Faq, Keys, SiteFooter } from './site/More';
 import { SiteNav, goTo } from './site/Nav';
 import { How, What, Who } from './site/Story';
-import { Launch } from './site/Launch';
-import { Area, Card, GuidePanel, Overview, ProgramPanel, SideFoot } from './workspace/Panels';
-import { WorkspaceShell } from './workspace/Shell';
-import { WS_SECTIONS } from './workspace/sections';
 import type { PyodideStatus } from './workers/protocol';
 import { RunFailure } from './workers/protocol';
 import { createTracerPool } from './workers/tracer-pool';
+import { Area, Card, GuidePanel, Overview, ProgramPanel, SideFoot } from './workspace/Panels';
+import { WorkspaceShell } from './workspace/Shell';
+import { WS_SECTIONS } from './workspace/sections';
 
 interface RunView {
   label: string;
   language: ViewLanguage;
   source: string;
+  /** The program this run came from (a preset id, or 'import'), so A/B playback can keep the picker in step with the code. */
+  presetId: string | null;
   analysis: TraceAnalysisResult;
   schedule: SonificationSchedule;
   wallMs: number;
   workerMs: number | null;
   watchdog: boolean;
   error: string | null;
+}
+
+/** What the polite live region says around a playback, so speech never talks over the sound for long. */
+interface Narration {
+  /** Said as the sound starts. Keep it short. */
+  intro: string;
+  /** Said when an A/B playback reaches Run B. */
+  runB?: string;
+  /** Said once the sound has finished. */
+  outro: string;
 }
 
 function parentsWithChildren(roots: readonly CallTreeNode[]): Set<string> {
@@ -82,10 +94,57 @@ function pathToCulprit(all: readonly CallTreeNode[], target: CallTreeNode | null
   return ids;
 }
 
-function describeNode(n: CallTreeNode): string {
+/** A frame in words. With `code`, the text of its source line follows, so a listener hears the line without leaving the tree. */
+function describeNode(n: CallTreeNode, code?: string | null): string {
   const status = n.limitExceeded ? 'TraceLimitExceeded' : n.exception !== null ? `exception ${n.exception}` : n.isHotspot ? 'hotspot' : 'healthy';
-  return `${n.name}, line ${n.line}, ${n.selfSteps} steps, ${n.loopTicks} loop ticks, ${status}`;
+  const count = (k: number, one: string, many: string): string => `${k} ${k === 1 ? one : many}`;
+  const text = `${n.name}, line ${n.line}, ${count(n.selfSteps, 'step', 'steps')}, ${count(n.loopTicks, 'loop tick', 'loop ticks')}, ${status}`;
+  return code ? `${text}. Code: ${code}` : text;
 }
+
+/** Longest source line read out with a frame. */
+const MAX_SPOKEN_CODE = 140;
+
+/** The trimmed text of `line` in a code run's source, or null for profile data, blank lines and lines out of range. */
+function codeLineOf(view: Pick<RunView, 'language' | 'source'> | null, line: number): string | null {
+  if (!view || isProfileKind(view.language)) return null;
+  const text = view.source.split('\n')[line - 1]?.trim() ?? '';
+  if (text === '') return null;
+  return text.length > MAX_SPOKEN_CODE ? `${text.slice(0, MAX_SPOKEN_CODE)}...` : text;
+}
+
+/** A before/after result in plain spoken words (no arrows or percent signs for a screen reader to spell out). */
+function spokenDiff(d: TraceDiffResult, a: TraceAnalysisResult, b: TraceAnalysisResult): string {
+  const steps =
+    d.stepDelta === 0
+      ? `the same ${a.totalEvents} steps`
+      : `${Math.abs(d.stepDelta)} ${d.stepDelta < 0 ? 'fewer' : 'more'} steps (${a.totalEvents} to ${b.totalEvents})`;
+  const hotspots = a.hotspotCount === b.hotspotCount ? `hotspots stayed at ${a.hotspotCount}` : `hotspots went from ${a.hotspotCount} to ${b.hotspotCount}`;
+  const halt = d.haltedResolved ? ', and the halt is gone' : d.haltDelta > 0 ? ', and it now halts' : '';
+  return `Run B took ${steps}, ${hotspots}${halt}.`;
+}
+
+/** Plain names for the bundled programs, used when EchoTrace says what it is playing. */
+const PLAIN_NAME: Record<string, string> = {
+  'hunt1-a': 'the slow shopping cart',
+  'hunt1-b': 'the fixed shopping cart',
+  hunt2: 'the runaway Python loop',
+  hunt3: 'the recorded slow checkout',
+  ts: 'healthy TypeScript',
+  'deep-calls': 'a chain of eight nested calls',
+  'stress-loop': 'an endless loop',
+  'stress-regex': 'a runaway regular expression',
+  import: 'your imported file',
+};
+
+/** Narration for playing one run: what is playing, then what it found. */
+function singleNarration(view: RunView): Narration {
+  const name = (view.presetId && PLAIN_NAME[view.presetId]) || 'your code';
+  return { intro: `Playing ${name}.`, outro: `Done. ${view.analysis.diagnosticSummary}` };
+}
+
+/** Captions repeat per call ("Hotspot: findProduct, 3 loop ticks, line 4"); the part before the first comma names the frame. */
+const captionKey = (cue: SonificationCue): string => `${cue.run ?? ''}:${cue.caption.split(',')[0] ?? cue.caption}`;
 
 const PROFILE_LABEL: Record<IngestKind, string> = {
   cpuprofile: 'V8 .cpuprofile (profile data)',
@@ -154,8 +213,23 @@ export default function App() {
   const [muteAll, setMuteAll] = useState(false);
 
   const [announcement, setAnnouncement] = useState('');
+  /**
+   * The story page's own polite region. The workspace's live region is unmounted while the workspace is closed, so
+   * without this the hero's "Hear a bug, then its fix" would play sound with no words at all for a screen reader.
+   * It only takes announcements made while the workspace is closed.
+   */
+  const [pageAnnouncement, setPageAnnouncement] = useState('');
+  const workspaceOpenRef = useRef(workspaceOpen);
+  workspaceOpenRef.current = workspaceOpen;
   const [entries, setEntries] = useState<TranscriptEntry[]>([]);
   const entryId = useRef(0);
+  /** Adds a line to the visible transcript log without sending it to the live region. */
+  const logEntry = useCallback((text: string) => {
+    setEntries((prev) => [...prev.slice(-199), { id: ++entryId.current, time: new Date().toLocaleTimeString(), text }]);
+  }, []);
+  const narrationRef = useRef<Narration | null>(null);
+  /** Anomaly captions already logged during the current playback (one per frame and run, not one per call). */
+  const loggedCaptions = useRef(new Set<string>());
   const compareRef = useRef<{ A: RunView; B: RunView } | null>(null);
   // The two most recent code runs, saved automatically so any edit can be compared with the run before it.
   const lastRunRef = useRef<RunView | null>(null);
@@ -171,10 +245,11 @@ export default function App() {
         synth: typeof window !== 'undefined' ? window.speechSynthesis : undefined,
         onAnnounce: (text) => {
           setAnnouncement(text);
-          setEntries((prev) => [...prev.slice(-199), { id: ++entryId.current, time: new Date().toLocaleTimeString(), text }]);
+          if (!workspaceOpenRef.current) setPageAnnouncement(text);
+          logEntry(text);
         },
       }),
-    [],
+    [logEntry],
   );
 
   // Pyodide status + warm-up (never blocks the UI thread).
@@ -234,7 +309,7 @@ export default function App() {
   }, []);
 
   const execute = useCallback(
-    async (label: string, lang: ViewLanguage, code: string): Promise<RunView> => {
+    async (label: string, lang: ViewLanguage, code: string, fromPreset: string | null): Promise<RunView> => {
       if (isProfileKind(lang)) {
         // Read-only profile data: strict JSON.parse / line reader inside @echotrace/core, no Worker, no eval.
         const t0 = performance.now();
@@ -246,6 +321,7 @@ export default function App() {
           label,
           language: parsed.kind,
           source: text,
+          presetId: fromPreset,
           analysis,
           schedule: sonifyAnalysis(analysis),
           wallMs: performance.now() - t0,
@@ -260,6 +336,7 @@ export default function App() {
         label,
         language: lang,
         source: code,
+        presetId: fromPreset,
         analysis: outcome.analysis,
         schedule: sonifyAnalysis(outcome.analysis),
         wallMs: outcome.wallMs,
@@ -273,6 +350,7 @@ export default function App() {
 
   const stop = useCallback(() => {
     engine.stop();
+    narrationRef.current = null;
     setPlaying(false);
     setActiveRun(null);
     currentRunRef.current = null;
@@ -285,7 +363,7 @@ export default function App() {
     setDiff(null);
     compareRef.current = null;
     try {
-      const view = await execute('Run', language, source);
+      const view = await execute('Run', language, source, presetId);
       adopt(view);
       if (!isProfileKind(view.language)) {
         setPreviousRun(lastRunRef.current);
@@ -301,7 +379,7 @@ export default function App() {
       setBusy(false);
       setRestarts(pool.js.restartCount + pool.python.restartCount);
     }
-  }, [adopt, execute, language, pool, source, speech, stop]);
+  }, [adopt, execute, language, pool, presetId, source, speech, stop]);
 
   const handleCue = useCallback(
     ({ cue, lagMs }: { cue: SonificationCue; lagMs: number }) => {
@@ -312,7 +390,10 @@ export default function App() {
         setShown(view);
         setSource(view.source);
         setLanguage(view.language);
+        // Keep the program picker in step with the code on screen (Run B of Hunt 1 is its own preset).
+        if (view.presetId) setPresetId(view.presetId);
         setExpanded(parentsWithChildren(view.analysis.rootNodes));
+        if (cue.run === 'B' && narrationRef.current?.runB) speech.push(narrationRef.current.runB);
       }
       diagRef.current?.cursorLog.push({
         line: cue.line,
@@ -324,10 +405,18 @@ export default function App() {
       setActiveCue(cue);
       setActiveLine(cue.line);
       setActiveId(cue.nodeId);
-      // Anomaly-first: only hotspots and halts reach the live region during playback.
-      if (cue.timbre === 'sawtooth') speech.push(cue.caption);
+      // Anomaly-first captions go to the visible transcript, once per frame and run. They are kept out of the live
+      // region on purpose: a screen reader reading them aloud would talk over the very sound the listener is hearing.
+      // The spoken summary comes when the sound ends (see Narration).
+      if (cue.timbre === 'sawtooth') {
+        const key = captionKey(cue);
+        if (!loggedCaptions.current.has(key)) {
+          loggedCaptions.current.add(key);
+          logEntry(cue.run ? `Run ${cue.run}. ${cue.caption}` : cue.caption);
+        }
+      }
     },
-    [speech],
+    [logEntry, speech],
   );
 
   // Ensure the cue's row is visible whenever playback moves the active node.
@@ -336,9 +425,14 @@ export default function App() {
   }, [playing, activeId, revealNode]);
 
   const startPlayback = useCallback(
-    async (schedule: SonificationSchedule) => {
+    async (schedule: SonificationSchedule, narration: Narration) => {
       if (diagRef.current) diagRef.current.lastSchedule = schedule;
       diagRef.current?.cursorLog.splice(0);
+      narrationRef.current = narration;
+      loggedCaptions.current = new Set();
+      // Said at once, not after the debounce, so it is heard (and logged) before the first sound and caption.
+      speech.push(narration.intro);
+      speech.flush();
       setPlaying(true);
       setHasPlayed(true);
       await engine.play(schedule, {
@@ -347,16 +441,19 @@ export default function App() {
           setPlaying(false);
           setActiveRun(null);
           currentRunRef.current = null;
+          // Only a playback that ran to its end gets the closing summary (Stop cancels it).
+          if (narrationRef.current === narration) speech.push(narration.outro);
+          narrationRef.current = null;
         },
       });
     },
-    [engine, handleCue],
+    [engine, handleCue, speech],
   );
 
   const onPlay = useCallback(async () => {
     if (!shown) return;
     currentRunRef.current = null;
-    await startPlayback(shown.schedule);
+    await startPlayback(shown.schedule, singleNarration(shown));
   }, [shown, startPlayback]);
 
   const onCompare = useCallback(async () => {
@@ -364,25 +461,34 @@ export default function App() {
     setBusy(true);
     setRunError(null);
     try {
-      const a = await execute('Run A', 'javascript', HUNT1_RUN_A_SOURCE);
-      const b = await execute('Run B', 'javascript', HUNT1_RUN_B_SOURCE);
+      const a = await execute('Run A', 'javascript', HUNT1_RUN_A_SOURCE, 'hunt1-a');
+      const b = await execute('Run B', 'javascript', HUNT1_RUN_B_SOURCE, 'hunt1-b');
       compareRef.current = { A: a, B: b };
       const d = diffTraces(a.analysis, b.analysis);
       setDiff(d);
+      // The comparison replaces whatever was on screen (an import included), and the picker follows the run that plays.
+      importedRef.current = null;
+      setImportName(null);
+      setImportError(null);
+      setImportStatus(null);
+      setPresetId('hunt1-a');
       setLanguage('javascript');
       setSource(HUNT1_RUN_A_SOURCE);
       adopt(a);
       setDiffLabel('Run A vs Run B');
-      speech.push(`Run A versus Run B. ${d.summary}`);
       currentRunRef.current = 'A';
       setActiveRun('A');
-      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
+      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule), {
+        intro: 'Playing Run A, the slow shopping cart.',
+        runB: 'Now Run B, the fixed shopping cart.',
+        outro: `Done. ${spokenDiff(d, a.analysis, b.analysis)}`,
+      });
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
-  }, [adopt, execute, speech, startPlayback, stop]);
+  }, [adopt, execute, startPlayback, stop]);
 
   /** Play the run before the latest one (A), a 300 ms gap, then the latest run (B), with the delta chips. */
   const onComparePrevious = useCallback(async () => {
@@ -397,19 +503,23 @@ export default function App() {
       const d = diffTraces(a.analysis, b.analysis);
       setDiff(d);
       setDiffLabel('Previous run vs current run');
+      if (a.presetId) setPresetId(a.presetId);
       setLanguage(a.language);
       setSource(a.source);
       adopt(a);
-      speech.push(`Previous run versus current run. ${d.summary}`);
       currentRunRef.current = 'A';
       setActiveRun('A');
-      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule));
+      await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule), {
+        intro: 'Playing Run A, your previous run.',
+        runB: 'Now Run B, your current run.',
+        outro: `Done. ${spokenDiff(d, a.analysis, b.analysis)}`,
+      });
     } catch (err) {
       setRunError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
-  }, [adopt, previousRun, speech, startPlayback, stop]);
+  }, [adopt, previousRun, startPlayback, stop]);
 
   const onPreset = (id: string): void => {
     const p = PRESETS.find((x) => x.id === id);
@@ -449,6 +559,7 @@ export default function App() {
         label: 'Import',
         language: parsed.kind,
         source: text,
+        presetId: 'import',
         analysis: parsed.analysis,
         schedule: sonifyAnalysis(parsed.analysis),
         wallMs: performance.now() - t0,
@@ -583,7 +694,7 @@ export default function App() {
       const next = !prev;
       if (!next && culprit) {
         setActiveLine(culprit.line);
-        speech.push(`Source revealed. Culprit: ${describeNode(culprit)}`);
+        speech.push(`Source revealed. Culprit: ${describeNode(culprit, codeLineOf(shownRef.current, culprit.line))}`);
       } else if (next) {
         speech.push('Eyes-Free Challenge Mode on. Source hidden.');
       }
@@ -636,13 +747,14 @@ export default function App() {
       setActiveId(id);
       if (!node) return;
       setActiveLine(node.line);
-      speech.push(describeNode(node));
+      // While the source is veiled (Eyes-Free Challenge Mode) the line's text is not read out either.
+      speech.push(describeNode(node, eyesFree ? null : codeLineOf(shownRef.current, node.line)));
       if (via === 'keyboard' && !playing && shownRef.current) {
         const cue = shownRef.current.schedule.cues.find((c) => c.nodeId === id);
         if (cue) void engine.playCue(cue);
       }
     },
-    [engine, nodeIndex, playing, speech],
+    [engine, eyesFree, nodeIndex, playing, speech],
   );
 
   const onToggle = useCallback((id: string, open: boolean) => {
@@ -662,6 +774,26 @@ export default function App() {
     [engine],
   );
 
+  /**
+   * One action from the finding to the culprit: open its branch, make it the active row, move keyboard focus into the
+   * call tree, play its sound and say what it is (with its line of code). Without this a keyboard user tabs through
+   * about twenty controls to reach the tree, then walks it row by row.
+   */
+  const goToCulprit = useCallback(() => {
+    const view = shownRef.current;
+    if (!culprit || !view) return;
+    revealNode(culprit.id);
+    setActiveId(culprit.id);
+    setActiveLine(culprit.line);
+    speech.push(`Culprit: ${describeNode(culprit, eyesFree ? null : codeLineOf(view, culprit.line))}`);
+    const cue = view.schedule.cues.find((c) => c.nodeId === culprit.id);
+    if (cue && !playing) void engine.playCue(cue);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('ws-tree')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    // The row exists once its branch has rendered, so focus the tree on the next frame.
+    requestAnimationFrame(() => document.getElementById('trace-tree')?.focus({ preventScroll: true }));
+  }, [culprit, engine, eyesFree, playing, revealNode, speech]);
+
   /** Select a bundled program, run it for real, and play it. Used by the "Hear it" buttons on the story sections. */
   const listenTo = useCallback(
     async (id: string) => {
@@ -680,15 +812,15 @@ export default function App() {
       setDiff(null);
       compareRef.current = null;
       try {
-        const view = await execute('Run', p.language, p.source);
+        const view = await execute('Run', p.language, p.source, id);
         adopt(view);
         if (!isProfileKind(view.language)) {
           setPreviousRun(lastRunRef.current);
           lastRunRef.current = view;
         }
-        speech.push(view.analysis.diagnosticSummary);
         currentRunRef.current = null;
-        await startPlayback(view.schedule);
+        // The summary is said after the sound (the narration outro), not over it.
+        await startPlayback(view.schedule, singleNarration(view));
       } catch (err) {
         const message = err instanceof RunFailure ? (err.line ? `${err.message} (line ${err.line})` : err.message) : err instanceof Error ? err.message : String(err);
         setRunError(message);
@@ -735,6 +867,16 @@ export default function App() {
       run: () => {
         openWorkspace();
         void onRun();
+      },
+    },
+    {
+      id: 'do-culprit',
+      label: 'Go to the culprit in the call tree',
+      group: 'Do',
+      disabled: !culprit,
+      run: () => {
+        openWorkspace();
+        window.setTimeout(goToCulprit, 300);
       },
     },
     { id: 'do-play', label: 'Play the sound again', group: 'Do', disabled: !shown || playing, run: () => void onPlay() },
@@ -787,6 +929,10 @@ export default function App() {
         <Launch stories={HUNT_CARDS} onOpen={openWorkspace} onFile={importFile} onPick={onPickStory} />
         <Keys />
         <Faq />
+        {/* The story page's polite region: what the hero and the "Hear it" buttons are playing, then what they found. */}
+        <p className="visually-hidden" aria-live="polite" aria-atomic="true" data-testid="page-announcer">
+          {pageAnnouncement}
+        </p>
       </main>
 
       <SiteFooter />
@@ -810,7 +956,7 @@ export default function App() {
               disabled={busy}
             >
               <Zap size={18} aria-hidden="true" />
-              {busy ? 'Tracingâ€¦' : 'Run trace'}
+              {busy ? 'Tracing…' : 'Run trace'}
             </button>
             <button type="button" id="play-button" className="btn" onClick={() => void onPlay()} disabled={!shown || playing}>
               <Volume2 size={18} aria-hidden="true" />
@@ -836,7 +982,16 @@ export default function App() {
         }
       >
         <Area id="ws-overview">
-          <Overview analysis={analysis} shown={shown} busy={busy} runError={runError} restarts={restarts} />
+          <Overview
+            analysis={analysis}
+            shown={shown}
+            busy={busy}
+            runError={runError}
+            restarts={restarts}
+            culprit={culprit}
+            hideCulpritName={eyesFree}
+            onGoToCulprit={goToCulprit}
+          />
         </Area>
 
         <Area id="ws-program" className="ws-two ws-program-row">
@@ -952,6 +1107,7 @@ export default function App() {
         <Area id="ws-guide">
           <GuidePanel />
         </Area>
-      </WorkspaceShell>    </>
+      </WorkspaceShell>
+    </>
   );
 }

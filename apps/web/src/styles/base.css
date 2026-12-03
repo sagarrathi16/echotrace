@@ -230,11 +230,54 @@ select:disabled {
 
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- forced colors (Windows High Contrast and similar themes) ----------
+   The browser replaces backgrounds with the theme's colours, so every state that was drawn with a background is
+   redrawn here with system colours: the filled "on" disc of a toggle, the active call-tree row, the highlighted
+   source lines and the selected story card. Borders and text already follow the theme. */
+@media (forced-colors: active) {
+  .btn-mode[aria-pressed='true']::before {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .btn-mode[aria-pressed='true'],
+  .hunt-card[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  /* These selectors are one class heavier than the console.css rules they replace, because console.css loads later. */
+  .treegrid .tg-row.tg-active {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  /* forced-color-adjust is inherited, so the row's own text colours (amber hotspot names) are reset too. */
+  .treegrid .tg-row.tg-active,
+  .treegrid .tg-row.tg-active * {
+    color: HighlightText;
+    border-color: HighlightText;
+  }
+
+  .editor-inner .line-highlight {
+    forced-color-adjust: none;
+    background: Highlight;
+    opacity: 0.35;
+  }
+
+  .editor-inner .line-highlight.culprit {
+    background: Mark;
+    opacity: 0.45;
   }
 }
