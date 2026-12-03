@@ -4,7 +4,7 @@
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
 > **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
-> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, full-window workspace, deployed; Wave 4f blind-first review: 213 unit tests and 128 Playwright tests passing). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
+> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed; Wave 4f blind-first review; Wave 4g one-screen workspace with a sound track and view tabs: 214 unit tests and 137 Playwright tests passing). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
 
 ---
 
@@ -26,7 +26,7 @@ When a program slows down, repeats wasted work, or gets stuck in an infinite loo
 | **Crash or infinite loop** | A clear **stop chime** as EchoTrace safely halts it | Crimson halt ring with keyboard focus on the exact error |
 
 ### Why It Feels Like Magic: "Compare Before vs. After" + Blindfold Mode
-1. **Hear a bug disappear in 3 seconds:** Click **Compare Run A vs. Run B**—you hear the choppy stutter of broken code pause briefly, then smooth out into a calm, clean chord once fixed.
+1. **Hear a bug disappear in 3 seconds:** Press **Hear a bug, then its fix** on the front page (or **Compare Run A vs Run B** in the workspace's Compare tab)—you hear the choppy stutter of broken code pause briefly, then smooth out into a calm, clean chord once fixed.
 2. **Play the 6-Second Blindfold Challenge (Press `B`):** Hide all the code on screen, listen to the sonar, tap your arrow keys 3–4 times to land straight on the broken piece purely by ear, and lift the veil to reveal the exact highlighted line.
 3. **1-Click Repair Blueprint:** Turn any discovered slowdown into a ready-to-run **Kiro `bugfix.md`** fix plan so Kiro repairs the bug and lets you *hear* the fix verified afterward.
 
@@ -34,7 +34,7 @@ When a program slows down, repeats wasted work, or gets stuck in an infinite loo
 
 ## Try the 3 Built-In "Acoustic Bug Hunts"
 
-Open the site and press **Hear a bug, then its fix**, or scroll to **Try it** and press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** in Try it, or drop or paste one anywhere on the story page, and the workspace opens with that file analysed. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
+Open the site and press **Hear a bug, then its fix**, or scroll to **Try it** and press **Open the workspace** (a full-window mode; the link `/#workspace` opens it directly, and Esc or the Back button closes it). **Upload a file** in Try it, or drop or paste one anywhere on the story page, and the workspace opens with that file analysed. In the workspace, the header holds the **Program** list, **Run trace**, **Play sound**, **Stop** and **Export bugfix.md**; the **Sound track** under it draws every sound of the run, with a line that follows the audio; the **Finding** and the **Source code** sit beside the **Call tree** and the view tabs (Sonar, Flame view, Compare, Transcript, Open a file, Guide); and the bar along the bottom carries the caption line and the B, S and M switches. On a laptop or desktop screen it all fits at once. EchoTrace ships with three live interactive examples *(nothing you load is ever uploaded to a server)*:
 
 1. **Hunt 1 — The Slow Shopping Cart (`Run A vs. Run B`):** Compare a slow nested cart lookup against a fast indexed fix. *(Instant JS/TS browser runner, `< 100 ms`)*
 2. **Hunt 2 — The Runaway Spiral (Infinite Loop Safety):** Run Python code that recurses forever—watch EchoTrace halt it (Python's recursion limit trips at step 997, inside the 5,000-step and 2.5 s limits; a `while True:` loop is stopped at 5,000 steps) and shut it down cleanly without freezing your browser.

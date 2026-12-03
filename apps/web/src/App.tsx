@@ -17,9 +17,10 @@ import { DiffCompareBar } from './components/DiffCompareBar';
 import { EyesFreeCurtain } from './components/EyesFreeCurtain';
 import { FlameRadar } from './components/FlameRadar';
 import type { TranscriptEntry } from './components/LiveTranscript';
-import { LiveTranscript } from './components/LiveTranscript';
+import { LiveCaption, TranscriptLog } from './components/LiveTranscript';
 import { ProfileDropzone } from './components/ProfileDropzone';
 import { PyodideStatusPill } from './components/PyodideStatusPill';
+import { SoundTrack } from './components/SoundTrack';
 import { TraceTreeGrid } from './components/TraceTreeGrid';
 import { VisualSonarCanvas } from './components/VisualSonarCanvas';
 import type { EchoTraceDiagnostics } from './diagnostics';
@@ -38,9 +39,10 @@ import { How, What, Who } from './site/Story';
 import type { PyodideStatus } from './workers/protocol';
 import { RunFailure } from './workers/protocol';
 import { createTracerPool } from './workers/tracer-pool';
-import { Area, Card, GuidePanel, Overview, ProgramPanel, SideFoot } from './workspace/Panels';
+import { FindingPane, GuidePanel, LanguageField, ModeSwitches, NowReadout, ProgramPicker } from './workspace/Panels';
 import { WorkspaceShell } from './workspace/Shell';
-import { WS_SECTIONS } from './workspace/sections';
+import type { TabSpec } from './workspace/Tabs';
+import { Tabs, tabId } from './workspace/Tabs';
 
 interface RunView {
   label: string;
@@ -137,6 +139,8 @@ const PLAIN_NAME: Record<string, string> = {
   import: 'your imported file',
 };
 
+const sentenceCase = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** Narration for playing one run: what is playing, then what it found. */
 function singleNarration(view: RunView): Narration {
   const name = (view.presetId && PLAIN_NAME[view.presetId]) || 'your code';
@@ -200,6 +204,13 @@ export default function App() {
   const [runError, setRunError] = useState<string | null>(null);
   const [diff, setDiff] = useState<TraceDiffResult | null>(null);
   const [activeRun, setActiveRun] = useState<'A' | 'B' | null>(null);
+  /** The view shown in the workspace's tab panel (sonar, flame, compare, transcript, file, guide). */
+  const [activeTab, setActiveTab] = useState('sonar');
+  /**
+   * The sounds drawn on the sound track: the run on screen, or the whole Run A + Run B schedule during and after a
+   * comparison (A/B playback swaps the run on screen half way, but the track keeps showing both halves).
+   */
+  const [trackSchedule, setTrackSchedule] = useState<SonificationSchedule | null>(null);
   const [restarts, setRestarts] = useState(0);
   const [py, setPy] = useState<PyodideStatus>({ state: 'warming', progressPct: 0 });
 
@@ -299,6 +310,7 @@ export default function App() {
 
   const adopt = useCallback((view: RunView) => {
     setShown(view);
+    setTrackSchedule(view.schedule);
     const all = flattenTree(view.analysis.rootNodes);
     // Small trees open fully. Large trees open only the path down to the culprit, so the top hotspot is a visible row.
     const ids = all.length > 400 ? pathToCulprit(all, culpritOf(view.analysis)) : parentsWithChildren(view.analysis.rootNodes);
@@ -433,6 +445,7 @@ export default function App() {
       // Said at once, not after the debounce, so it is heard (and logged) before the first sound and caption.
       speech.push(narration.intro);
       speech.flush();
+      setTrackSchedule(schedule);
       setPlaying(true);
       setHasPlayed(true);
       await engine.play(schedule, {
@@ -476,6 +489,7 @@ export default function App() {
       setSource(HUNT1_RUN_A_SOURCE);
       adopt(a);
       setDiffLabel('Run A vs Run B');
+      setActiveTab('compare');
       currentRunRef.current = 'A';
       setActiveRun('A');
       await startPlayback(scheduleDiffPlayback(a.schedule, b.schedule), {
@@ -503,6 +517,7 @@ export default function App() {
       const d = diffTraces(a.analysis, b.analysis);
       setDiff(d);
       setDiffLabel('Previous run vs current run');
+      setActiveTab('compare');
       if (a.presetId) setPresetId(a.presetId);
       setLanguage(a.language);
       setSource(a.source);
@@ -633,8 +648,28 @@ export default function App() {
     [onImportReject, onImportText, openWorkspace],
   );
 
-  // On the story page (workspace closed) a pasted log or a dropped file goes straight into the workspace.
-  // While the workspace is open its own drop zone handles both.
+  // A file dropped anywhere is imported: on the story page it opens the workspace with it, and inside the workspace it
+  // works even while the "Open a file" view is not shown. (The drop zone handles its own drops first and marks them.)
+  // A pasted log is handled here only on the story page; inside the workspace the drop zone's own paste listener runs.
+  useEffect(() => {
+    const onDragOver = (e: DragEvent): void => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); // required for drop to fire
+    };
+    const onDrop = (e: DragEvent): void => {
+      if (e.defaultPrevented) return;
+      const file = e.dataTransfer?.files.item(0);
+      if (!file) return;
+      e.preventDefault();
+      void importFile(file);
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [importFile]);
+
   useEffect(() => {
     if (workspaceOpen) return;
     const onPaste = (e: ClipboardEvent): void => {
@@ -651,23 +686,8 @@ export default function App() {
       onImportText(text, 'pasted text');
       openWorkspace();
     };
-    const onDragOver = (e: DragEvent): void => {
-      if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); // required for drop to fire
-    };
-    const onDrop = (e: DragEvent): void => {
-      const file = e.dataTransfer?.files.item(0);
-      if (!file) return;
-      e.preventDefault();
-      void importFile(file);
-    };
     document.addEventListener('paste', onPaste);
-    window.addEventListener('dragover', onDragOver);
-    window.addEventListener('drop', onDrop);
-    return () => {
-      document.removeEventListener('paste', onPaste);
-      window.removeEventListener('dragover', onDragOver);
-      window.removeEventListener('drop', onDrop);
-    };
+    return () => document.removeEventListener('paste', onPaste);
   }, [workspaceOpen, importFile, onImportText, openWorkspace]);
 
   const focusOpener = useCallback(() => {
@@ -794,6 +814,47 @@ export default function App() {
     requestAnimationFrame(() => document.getElementById('trace-tree')?.focus({ preventScroll: true }));
   }, [culprit, engine, eyesFree, playing, revealNode, speech]);
 
+  /**
+   * A note on the sound track was clicked: select its frame, say what it is and play it. A note from the other half of
+   * an A/B comparison first brings that run on screen, because frame ids are only unique within one run.
+   */
+  const onTrackSelect = useCallback(
+    (cue: SonificationCue) => {
+      let view = shownRef.current;
+      const other = cue.run && compareRef.current ? compareRef.current[cue.run] : null;
+      if (other && other !== view) {
+        view = other;
+        setShown(other);
+        setSource(other.source);
+        setLanguage(other.language);
+        if (other.presetId) setPresetId(other.presetId);
+        setExpanded(parentsWithChildren(other.analysis.rootNodes));
+      } else {
+        revealNode(cue.nodeId);
+      }
+      if (!view) return;
+      const node = flattenTree(view.analysis.rootNodes).find((n) => n.id === cue.nodeId);
+      setActiveId(cue.nodeId);
+      if (!node) return;
+      setActiveLine(node.line);
+      speech.push(describeNode(node, eyesFree ? null : codeLineOf(view, node.line)));
+      if (!playing) void engine.playCue(cue);
+    },
+    [engine, eyesFree, playing, revealNode, speech],
+  );
+
+  const elapsedMs = useCallback(() => engine.elapsedMs(), [engine]);
+
+  /** Show a view in the tab panel and put keyboard focus on its tab (used by the command palette). */
+  const showView = useCallback(
+    (id: string) => {
+      openWorkspace();
+      setActiveTab(id);
+      window.setTimeout(() => document.getElementById(tabId(id))?.focus(), 120);
+    },
+    [openWorkspace],
+  );
+
   /** Select a bundled program, run it for real, and play it. Used by the "Hear it" buttons on the story sections. */
   const listenTo = useCallback(
     async (id: string) => {
@@ -894,6 +955,12 @@ export default function App() {
         window.setTimeout(() => document.getElementById('bugfix-button')?.click(), 300);
       },
     },
+    { id: 'view-sonar', label: 'Show the radial sonar', group: 'Do', run: () => showView('sonar') },
+    { id: 'view-flame', label: 'Show the flame view', group: 'Do', run: () => showView('flame') },
+    { id: 'view-compare', label: 'Show the before and after comparison', group: 'Do', run: () => showView('compare') },
+    { id: 'view-transcript', label: 'Show the transcript of everything said', group: 'Do', run: () => showView('transcript') },
+    { id: 'view-file', label: 'Open a file (profile or test log)', group: 'Do', run: () => showView('file') },
+    { id: 'view-guide', label: 'Show the guide and the keyboard keys', group: 'Do', run: () => showView('guide') },
   ];
   const analysis = shown?.analysis ?? null;
   const activeNode = activeId ? nodeIndex.get(activeId) : undefined;
@@ -905,6 +972,77 @@ export default function App() {
   const hasProfileLines = !isProfile;
 
   const heroPlaying = playing;
+
+  /** What the finding pane calls the program in the picker, before the first run. */
+  const programTitle = presetId === 'import' ? (importName ?? 'Your file') : sentenceCase(PLAIN_NAME[presetId] ?? hunt?.label ?? presetId);
+  const brief =
+    hunt?.brief ??
+    (isProfile ? 'Imported data is read-only. Run parses it again; the call tree and the sound track show where the samples or frames pile up.' : 'Edit the code, then run a trace.');
+  const plainName = (id: string | null): string => (id ? (PLAIN_NAME[id] ?? id) : 'another program');
+  // The finding, the tree and the track keep showing the last run until the next one; say so when the picker or the code moved on.
+  const staleNote =
+    shown && !playing
+      ? shown.presetId !== presetId
+        ? `This is the last run of ${plainName(shown.presetId)}. Press Run trace to trace ${plainName(presetId)}.`
+        : !isProfileKind(shown.language) && shown.source !== source
+          ? 'You changed the code since this run. Press Run trace to trace it again.'
+          : null
+      : null;
+
+  // Which note on the track is lit: the one sounding, or else the selected frame's (in the run that is on screen).
+  const shownRun = compareRef.current ? (compareRef.current.B === shown ? 'B' : compareRef.current.A === shown ? 'A' : undefined) : undefined;
+  let trackIndex = -1;
+  if (trackSchedule) {
+    if (playing && activeCue) trackIndex = trackSchedule.cues.indexOf(activeCue);
+    else if (activeId) trackIndex = trackSchedule.cues.findIndex((c) => c.nodeId === activeId && (c.run === undefined || shownRun === undefined || c.run === shownRun));
+  }
+
+  const views: TabSpec[] = [
+    {
+      id: 'sonar',
+      label: 'Sonar',
+      content: (
+        <div className="view-sonar">
+          <VisualSonarCanvas
+            analyser={engine.analyser}
+            maxDepth={analysis?.maxDepth ?? 1}
+            activeDepth={activeNode?.depth ?? null}
+            activeNodeId={activeId}
+            activeIsHotspot={activeNode?.isHotspot ?? false}
+            label={sonarLabel}
+          />
+          <p className="muted view-note">Each ring is one level of calls. The bars around the edge are the live sound, and amber marks a hotspot.</p>
+        </div>
+      ),
+    },
+    {
+      id: 'flame',
+      label: 'Flame view',
+      content: analysis ? (
+        <FlameRadar roots={analysis.rootNodes} activeId={activeId} onSelect={(id) => onActiveChange(id, 'pointer')} />
+      ) : (
+        <p className="muted pane-empty">The flame view appears here after you run a trace.</p>
+      ),
+    },
+    {
+      id: 'compare',
+      label: 'Compare',
+      content: (
+        <DiffCompareBar
+          diff={diff}
+          label={diffLabel}
+          activeRun={activeRun}
+          busy={busy}
+          canComparePrevious={previousRun !== null}
+          onCompare={() => void onCompare()}
+          onComparePrevious={() => void onComparePrevious()}
+        />
+      ),
+    },
+    { id: 'transcript', label: 'Transcript', content: <TranscriptLog entries={entries} /> },
+    { id: 'file', label: 'Open a file', content: <ProfileDropzone onText={onImportText} onReject={onImportReject} /> },
+    { id: 'guide', label: 'Guide', content: <GuidePanel /> },
+  ];
 
   return (
     <>
@@ -942,8 +1080,7 @@ export default function App() {
         open={workspaceOpen}
         onOpenChange={(next) => (next ? openWorkspace() : closeWorkspace())}
         onCloseFocus={focusOpener}
-        sections={WS_SECTIONS}
-        program={presetId === 'import' ? `Imported: ${importName ?? 'file'}` : (hunt?.label ?? presetId)}
+        picker={<ProgramPicker presets={PRESETS} presetId={presetId} importName={importName} onPreset={onPreset} />}
         commands={
           <div className="ws-cmds" role="group" aria-label="Trace actions">
             <button
@@ -964,25 +1101,28 @@ export default function App() {
             </button>
             <button type="button" id="stop-button" className="btn" onClick={stop} disabled={!playing}>
               <Square size={16} aria-hidden="true" />
-              Stop
+              <span className="btn-label">Stop</span>
             </button>
             <BugfixDrawer analysis={analysis} />
           </div>
         }
-        side={
-          <SideFoot
-            eyesFree={eyesFree}
-            speechOn={speechOn}
-            muteAll={muteAll}
-            onEyesFree={toggleEyesFree}
-            onSpeech={toggleSpeech}
-            onMute={toggleMute}
-            engine={<PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />}
-          />
+        status={
+          <>
+            <span className="ws-caption-label" aria-hidden="true">
+              Captions
+            </span>
+            <LiveCaption announcement={announcement} />
+            <ModeSwitches eyesFree={eyesFree} speechOn={speechOn} muteAll={muteAll} onEyesFree={toggleEyesFree} onSpeech={toggleSpeech} onMute={toggleMute} />
+            <div className="ws-engine">
+              <PyodideStatusPill state={py.state} detail={py.detail} progressPct={py.progressPct} />
+            </div>
+          </>
         }
       >
-        <Area id="ws-overview">
-          <Overview
+        <SoundTrack schedule={trackSchedule} activeIndex={trackIndex} playing={playing} elapsedMs={elapsedMs} onSelect={onTrackSelect} readout={<NowReadout node={activeNode} />} />
+
+        <div className="ws-col ws-col-work">
+          <FindingPane
             analysis={analysis}
             shown={shown}
             busy={busy}
@@ -991,122 +1131,67 @@ export default function App() {
             culprit={culprit}
             hideCulpritName={eyesFree}
             onGoToCulprit={goToCulprit}
+            programTitle={programTitle}
+            brief={brief}
+            staleNote={staleNote}
+            importStatus={importStatus}
+            importError={importError}
           />
-        </Area>
+          <div className="ws-pane ws-code" id="ws-code">
+            <CodeEditorPane
+              source={source}
+              onChange={setSource}
+              activeLine={hasProfileLines ? activeLine : null}
+              culpritLine={culpritLine}
+              veiled={eyesFree}
+              readOnly={isProfile}
+              onRun={() => {
+                if (!busy) void onRun();
+              }}
+              actions={
+                <LanguageField
+                  language={language}
+                  onLanguage={setLanguage}
+                  isProfile={isProfile}
+                  profileLabel={isProfileKind(language) ? PROFILE_LABEL[language] : ''}
+                  pythonOffline={py.state === 'offline'}
+                />
+              }
+              {...(isProfileKind(language) ? { note: importNote(language) } : {})}
+            >
+              {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
+            </CodeEditorPane>
+          </div>
+        </div>
 
-        <Area id="ws-program" className="ws-two ws-program-row">
-          <ProgramPanel
-            cards={HUNT_CARDS}
-            presetId={presetId}
-            onPreset={onPreset}
-            presets={PRESETS}
-            importName={importName}
-            language={language}
-            onLanguage={setLanguage}
-            languageLabel={(l) => PROFILE_LABEL[l as IngestKind]}
-            isProfile={isProfile}
-            pythonOffline={py.state === 'offline'}
-            brief={hunt?.brief ?? (isProfile ? 'Imported data is read-only. Run parses it again; the tree and sonar show where the samples or frames pile up.' : 'Edit the code, then run a trace.')}
-          />
-          <ProfileDropzone onText={onImportText} onReject={onImportReject} error={importError} status={importStatus} />
-        </Area>
-
-        <Area id="ws-code" className="ws-two ws-code-row">
-          <CodeEditorPane
-            source={source}
-            onChange={setSource}
-            activeLine={hasProfileLines ? activeLine : null}
-            culpritLine={culpritLine}
-            veiled={eyesFree}
-            readOnly={isProfile}
-            onRun={() => {
-              if (!busy) void onRun();
-            }}
-            {...(isProfileKind(language) ? { note: importNote(language) } : {})}
-          >
-            {eyesFree && <EyesFreeCurtain onReveal={toggleEyesFree} />}
-          </CodeEditorPane>
-          <Card id="sonar-heading" title="Radial sonar" className="sonar-panel">
-            <div className="sonar-stage">
-              <VisualSonarCanvas
-                analyser={engine.analyser}
-                maxDepth={analysis?.maxDepth ?? 1}
-                activeDepth={activeNode?.depth ?? null}
-                activeNodeId={activeId}
-                activeIsHotspot={activeNode?.isHotspot ?? false}
-                label={sonarLabel}
-              />
+        <div className="ws-col ws-col-look">
+          <section className="ws-pane ws-tree" id="ws-tree" aria-labelledby="tree-heading">
+            <div className="pane-head">
+              <h3 id="tree-heading">Call tree</h3>
+              <span className="pane-meta">Arrow keys walk it. Alt + Down finds the next hotspot.</span>
             </div>
-            <dl className="readout" data-testid="active-frame">
-              <div>
-                <dt>Frame</dt>
-                <dd>{activeNode ? activeNode.name : 'none'}</dd>
-              </div>
-              <div>
-                <dt>Depth</dt>
-                <dd>{activeNode ? activeNode.depth : '-'}</dd>
-              </div>
-              <div>
-                <dt>Loop ticks</dt>
-                <dd>{activeNode ? activeNode.loopTicks : '-'}</dd>
-              </div>
-              <div>
-                <dt>State</dt>
-                <dd>{activeNode ? (activeNode.limitExceeded ? 'Halted' : activeNode.exception !== null ? 'Fault' : activeNode.isHotspot ? 'Hotspot' : 'Healthy') : '-'}</dd>
-              </div>
-            </dl>
-          </Card>
-        </Area>
-
-        <Area id="ws-flame">
-          <Card id="flame-heading" title="Flame view">
-            {analysis ? (
-              <FlameRadar roots={analysis.rootNodes} activeId={activeId} onSelect={(id) => onActiveChange(id, 'pointer')} />
-            ) : (
-              <p className="muted">The flame view appears here after you run a trace.</p>
-            )}
-          </Card>
-        </Area>
-
-        <Area id="ws-tree">
-          <Card id="tree-heading" title="Call tree">
-            {analysis ? (
-              <TraceTreeGrid
-                roots={analysis.rootNodes}
-                expandedIds={expanded}
-                activeId={activeId}
-                onActiveChange={onActiveChange}
-                onToggle={onToggle}
-                onActivate={onActivate}
-                onAnnounce={(text) => speech.push(text)}
-              />
-            ) : (
-              <p id="trace-tree" className="muted" tabIndex={-1}>
-                The call tree appears here after you run a trace.
-              </p>
-            )}
-          </Card>
-        </Area>
-
-        <Area id="ws-compare">
-          <DiffCompareBar
-            diff={diff}
-            label={diffLabel}
-            activeRun={activeRun}
-            busy={busy}
-            canComparePrevious={previousRun !== null}
-            onCompare={() => void onCompare()}
-            onComparePrevious={() => void onComparePrevious()}
-          />
-        </Area>
-
-        <Area id="ws-transcript">
-          <LiveTranscript announcement={announcement} entries={entries} />
-        </Area>
-
-        <Area id="ws-guide">
-          <GuidePanel />
-        </Area>
+            <div className="pane-body tree-body">
+              {analysis ? (
+                <TraceTreeGrid
+                  roots={analysis.rootNodes}
+                  expandedIds={expanded}
+                  activeId={activeId}
+                  onActiveChange={onActiveChange}
+                  onToggle={onToggle}
+                  onActivate={onActivate}
+                  onAnnounce={(text) => speech.push(text)}
+                />
+              ) : (
+                <p id="trace-tree" className="muted pane-empty" tabIndex={-1}>
+                  The call tree appears here after you run a trace.
+                </p>
+              )}
+            </div>
+          </section>
+          <div className="ws-pane ws-views">
+            <Tabs label="Views" tabs={views} value={activeTab} onChange={setActiveTab} />
+          </div>
+        </div>
       </WorkspaceShell>
     </>
   );

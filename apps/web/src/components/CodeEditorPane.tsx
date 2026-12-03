@@ -19,10 +19,12 @@ interface Props {
   note?: string;
   /** Called on Ctrl+Enter (Cmd+Enter on macOS) inside the editor. */
   onRun?: () => void;
+  /** Controls shown in the header beside the title (the language picker). */
+  actions?: ReactNode;
   children?: ReactNode;
 }
 
-export function CodeEditorPane({ source, onChange, activeLine, culpritLine = null, veiled, readOnly = false, note, onRun, children }: Props) {
+export function CodeEditorPane({ source, onChange, activeLine, culpritLine = null, veiled, readOnly = false, note, onRun, actions, children }: Props) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
 
@@ -50,6 +52,7 @@ export function CodeEditorPane({ source, onChange, activeLine, culpritLine = nul
     <section className="panel editor-panel" aria-labelledby="editor-heading">
       <div className="panel-head">
         <h3 id="editor-heading">{readOnly ? 'Profile data (read-only)' : 'Source code'}</h3>
+        {actions}
         <div className="chip-row">
           {culpritLine !== null && !veiled && (
             <span className="chip chip-culprit" data-testid="culprit-line-label">

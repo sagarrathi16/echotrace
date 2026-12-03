@@ -131,7 +131,7 @@ export function buildTreeGridRows(
       isHotspot: node.isHotspot,
       role: 'row',
       cells: CELLS,
-      values: [node.name, String(node.depth), `${node.isHotspot ? 'Hotspot ' : ''}${node.loopTicks} ticks`, statusOf(node)],
+      values: [node.name, String(node.depth), `${node.isHotspot ? 'Hotspot ' : ''}${node.loopTicks} ${node.loopTicks === 1 ? 'tick' : 'ticks'}`, statusOf(node)],
     };
     if (hasChildren) row.ariaExpanded = expanded;
     rows.push(row);

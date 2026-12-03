@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { PRESET, choosePreset, openApp, runTrace } from './helpers';
+import { PRESET, choosePreset, openApp, runTrace, showView } from './helpers';
 
 async function seriousAxe(page: Page, label: string): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
@@ -13,6 +13,7 @@ async function seriousAxe(page: Page, label: string): Promise<string[]> {
 test.describe('Flame view', () => {
   test('draws the widest frames, marks hotspots, and selecting a bar moves the tree cursor', async ({ page }) => {
     await openApp(page);
+    await showView(page, 'Flame view');
     await expect(page.getByTestId('flame-empty').or(page.getByText('The flame view appears here'))).toBeVisible();
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
@@ -40,6 +41,8 @@ test.describe('Flame view', () => {
     await openApp(page);
     await choosePreset(page, PRESET.hunt3);
     await runTrace(page);
+    await showView(page, 'Flame view');
+    await expect(page.getByTestId('flame-radar')).toBeVisible();
     await expect(page.getByTestId('flame-radar')).toContainText('findProduct');
   });
 });
@@ -47,6 +50,7 @@ test.describe('Flame view', () => {
 test.describe('Before and after bar', () => {
   test('shows delta chips and which run is playing', async ({ page }) => {
     await openApp(page);
+    await showView(page, 'Compare');
     await page.locator('#compare-button').click();
     await expect(page.getByTestId('diff-summary')).toBeVisible({ timeout: 20_000 });
     const chips = page.getByRole('group', { name: 'Change from Run A to Run B' });
@@ -141,6 +145,7 @@ test.describe('Cockpit accessibility', () => {
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
     all.push(...(await seriousAxe(page, 'traced')));
+    await showView(page, 'Compare');
     await page.locator('#compare-button').click();
     await expect(page.getByTestId('diff-summary')).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.diff-result')).toHaveCSS('opacity', '1'); // axe must not sample a fade

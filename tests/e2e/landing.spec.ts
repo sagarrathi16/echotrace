@@ -3,7 +3,7 @@
  * and reduced motion. The demo itself is covered by the AC-mapped suite.
  */
 import { expect, test } from '@playwright/test';
-import { PRESET, openApp, openLanding, seriousAxeViolations, summary, workspace } from './helpers';
+import { PRESET, choosePreset, openApp, openLanding, seriousAxeViolations, showView, summary, workspace } from './helpers';
 
 const SECTION_ORDER = ['what', 'who', 'how', 'try', 'keys', 'faq'];
 
@@ -217,25 +217,27 @@ test.describe('FAQ and the demo legend', () => {
     expect(await seriousAxeViolations(page, 'faq-open')).toEqual([]);
   });
 
-  test('the Guide area explains each panel in plain words and lists the keys, with no clicking needed', async ({ page }) => {
+  test('the Guide view explains each part of the workspace in plain words and lists the keys', async ({ page }) => {
     await openApp(page);
-    await page.getByRole('navigation', { name: 'Workspace sections' }).getByRole('button', { name: 'Guide' }).click();
+    await showView(page, 'Guide');
     await expect(page.getByRole('heading', { name: 'What am I looking at?' })).toBeVisible();
-    for (const name of ['Source code', 'Radial sonar', 'Flame view', 'Call tree']) {
+    for (const name of ['Sound track', 'Source code', 'Call tree', 'Radial sonar', 'Flame view']) {
       await expect(page.locator('.legend-body dt', { hasText: name })).toBeVisible();
     }
     await expect(page.locator('.legend-body')).toContainText('does not point at the bug');
     await expect(page.locator('.ws-keys')).toContainText('Run the trace');
+    await expect(page.locator('.ws-keys')).toContainText('the previous or next view');
     expect(await seriousAxeViolations(page, 'guide')).toEqual([]);
   });
-  test('the story cards pick a bug hunt without running it, and say which one is selected', async ({ page }) => {
+
+  test('picking a program does not run it: the Finding pane names it and says what to listen for', async ({ page }) => {
     await openApp(page);
-    const card = page.getByRole('button', { name: /The runaway loop/ });
-    await expect(card).toHaveAttribute('aria-pressed', 'false');
-    await card.click();
-    await expect(card).toHaveAttribute('aria-pressed', 'true');
-    await expect(card).toContainText('Selected');
-    await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt2);
+    await expect(page.locator('.finding-program')).toHaveText('The slow shopping cart');
+    await choosePreset(page, PRESET.hunt2);
+    await expect(page.locator('.finding-program')).toHaveText('The runaway Python loop');
+    await expect(page.getByTestId('hunt-brief')).toHaveText('Unbounded recursion climbs the scale until the circuit breaker halts it with a descending chime.');
+    await expect(page.getByTestId('summary')).toHaveCount(0);
+    await expect(page.locator('#preset-select option:checked')).toHaveText(/^Hunt 2: /);
   });
 });
 

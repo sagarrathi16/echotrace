@@ -208,4 +208,15 @@ describe('aria validator', () => {
     expect(buildTreeGridRows([parent], new Set()).map((r) => [r.id, r.ariaExpanded])).toEqual([['p', false]]);
     expect(buildTreeGridRows([parent], new Set(['p'])).map((r) => r.id)).toEqual(['p', 'c']);
   });
+
+  it('the ticks cell reads as words a screen reader can say: 1 tick, 0 and 2 ticks, and Hotspot first when hot', () => {
+    const kids = [
+      node({ id: 'a', parentId: 'r', depth: 2, loopTicks: 0 }),
+      node({ id: 'b', parentId: 'r', depth: 2, loopTicks: 1 }),
+      node({ id: 'c', parentId: 'r', depth: 2, loopTicks: 2 }),
+      node({ id: 'd', parentId: 'r', depth: 2, loopTicks: 9, isHotspot: true }),
+    ];
+    const rows = buildTreeGridRows([node({ id: 'r', children: kids })], 'all');
+    expect(rows.slice(1).map((r) => r.values[2])).toEqual(['0 ticks', '1 tick', '2 ticks', 'Hotspot 9 ticks']);
+  });
 });

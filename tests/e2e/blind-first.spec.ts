@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { PRESET, activeRow, choosePreset, openApp, openLanding, readRows, runTrace, summary, workspace } from './helpers';
+import { PRESET, activeRow, choosePreset, openApp, openLanding, readRows, runTrace, summary, viewTab, workspace } from './helpers';
 
 /** Records every text the given polite regions settle on, in order, from page load. */
 async function recordLiveRegions(page: Page): Promise<void> {
@@ -66,8 +66,11 @@ test.describe('The story page speaks, not only the workspace', () => {
     await expect(workspace(page)).toBeVisible();
     // Before the fix the picker said "Run A" while the editor held the Map fix, so Run trace reported "No hotspots".
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1B);
-    await expect(page.locator('.ws-program b')).toHaveText('Hunt 1: patched Map lookup (Run B)');
+    await expect(page.locator('#preset-select option:checked')).toHaveText('Hunt 1: patched Map lookup (Run B)');
     await expect(page.locator('#code-input')).toHaveValue(/new Map/);
+    // The comparison that just played is the view on show, with its result.
+    await expect(viewTab(page, 'Compare')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('diff-summary')).toBeVisible();
 
     await choosePreset(page, PRESET.hunt1A);
     await expect(page.locator('#code-input')).not.toHaveValue(/new Map/);

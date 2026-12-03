@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { PRESET, choosePreset, openApp, pyodideState, runTrace, summary, trackExternalRequests } from './helpers';
+import { PRESET, choosePreset, openApp, pyodideState, runTrace, showView, summary, trackExternalRequests } from './helpers';
 
 const zone = (page: Page) => page.getByTestId('profile-dropzone');
 const fileInput = (page: Page) => page.getByTestId('profile-file-input');
@@ -84,6 +84,7 @@ test.describe('ProfileDropzone: local drag-drop, paste and file picker (REQ-06.1
     // Keep the run offline and fast; Pyodide's own warm-up is not what these tests measure.
     await page.route('https://cdn.jsdelivr.net/**', (route) => route.abort());
     await openApp(page);
+    await showView(page, 'Open a file');
   });
 
   test('imports a V8 .cpuprofile through the file picker and shows it read-only', async ({ page }) => {

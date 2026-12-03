@@ -33,6 +33,19 @@ export async function choosePreset(page: Page, id: string): Promise<void> {
   await page.locator('#preset-select').selectOption(id);
 }
 
+export type ViewName = 'Sonar' | 'Flame view' | 'Compare' | 'Transcript' | 'Open a file' | 'Guide';
+
+/** The workspace's view tabs (the panel beside the call tree). */
+export function viewTab(page: Page, name: ViewName) {
+  return page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name, exact: true });
+}
+
+/** Show one of the workspace views in the tab panel, as a user would: by clicking its tab. */
+export async function showView(page: Page, name: ViewName): Promise<void> {
+  await viewTab(page, name).click();
+  await expect(viewTab(page, name)).toHaveAttribute('aria-selected', 'true');
+}
+
 /** Click Run and wait for the run to settle (button re-enabled). Returns wall-clock ms. */
 export async function runTrace(page: Page, timeoutMs = 20_000): Promise<number> {
   const started = Date.now();
@@ -106,7 +119,7 @@ export async function readRows(page: Page): Promise<GridRow[]> {
         active: r.id === activeId,
         frame: (cells[0]?.textContent ?? '').replace(/^[▾▸·]/, '').trim(),
         // cells: Frame, Line, Depth, Hotspot / Ticks, Status
-        ticks: Number(/(\d+) ticks/.exec(cells[3]?.textContent ?? '')?.[1] ?? Number.NaN),
+        ticks: Number(/(\d+) ticks?/.exec(cells[3]?.textContent ?? '')?.[1] ?? Number.NaN),
         status: (cells[4]?.textContent ?? '').trim(),
       };
     });

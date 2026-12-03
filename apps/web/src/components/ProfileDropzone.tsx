@@ -8,11 +8,9 @@ interface Props {
   onText: (text: string, sourceName: string) => void;
   /** Reported when a file is too large or cannot be read, before any parsing. */
   onReject: (message: string) => void;
-  /** Error from the last import attempt. Rendered as an alert until the next success. */
-  error: string | null;
-  /** Success message from the last import. Rendered as a polite status. */
-  status: string | null;
 }
+// The result of an import (the polite status and the error alert) is shown by the parent where it is always visible,
+// because this drop zone may sit in a tab that is not open.
 
 /** True when a paste/keypress target is somewhere the user is editing text, so a global paste must not hijack it. */
 function isEditableTarget(t: EventTarget | null): boolean {
@@ -22,7 +20,7 @@ function isEditableTarget(t: EventTarget | null): boolean {
   return t.isContentEditable || t.tagName === 'SELECT';
 }
 
-export function ProfileDropzone({ onText, onReject, error, status }: Props) {
+export function ProfileDropzone({ onText, onReject }: Props) {
   const headingId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -142,14 +140,6 @@ export function ProfileDropzone({ onText, onReject, error, status }: Props) {
           onChange={onPick}
         />
       </div>
-      {error && (
-        <p className="banner" role="alert" data-testid="import-error">
-          Import failed: {error}
-        </p>
-      )}
-      <p className="muted dropzone-status" role="status" data-testid="import-status">
-        {status ?? ''}
-      </p>
     </section>
   );
 }

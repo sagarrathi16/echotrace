@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { PRESET, choosePreset, openApp, runTrace } from './helpers';
+import { PRESET, choosePreset, openApp, runTrace, showView } from './helpers';
 
 interface RenderStats {
   channels: number;
@@ -104,6 +104,7 @@ test.describe('Anomaly-first WebAudio, Radial Sonar and lockstep cursor (FALSIFY
 
   test('Run A, a 300 ms gap, then Run B; the editor and tree follow the active run and deltas are shown', async ({ page }) => {
     await openApp(page);
+    await showView(page, 'Compare');
     await page.locator('#compare-button').click();
     await expect(page.getByTestId('diff-summary')).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('#stop-button')).toBeEnabled();

@@ -1,10 +1,11 @@
 /**
- * The full-window workspace: how it opens and closes, what the page behind it does, and how files and presets from the
- * story page land in it. The demo inside it is covered by the AC-mapped suite.
+ * The full-window workspace: how it opens and closes, what the page behind it does, how files and presets from the
+ * story page land in it, its layout at each screen size, the view tabs, and the sound track. The demo inside it is
+ * covered by the AC-mapped suite.
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { PRESET, choosePreset, cpuProfileText, openApp, openLanding, runTrace, seriousAxeViolations, summary, workspace } from './helpers';
+import { PRESET, activeRow, choosePreset, cpuProfileText, openApp, openLanding, runTrace, seriousAxeViolations, showView, summary, viewTab, workspace } from './helpers';
 
 const noCdn = async (page: Page): Promise<void> => {
   // Pyodide's warm-up is not what these tests measure; keep them offline and quick.
@@ -156,7 +157,8 @@ test.describe('Files and stories from the story page', () => {
     await page.locator('.launch .story-card', { hasText: 'The runaway loop' }).click();
     await expect(workspace(page)).toBeVisible();
     await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt2);
-    await expect(page.getByRole('button', { name: /The runaway loop/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#preset-select option:checked')).toHaveText(/^Hunt 2: /);
+    await expect(page.locator('.finding-program')).toHaveText('The runaway Python loop');
   });
 
   test('work survives closing and reopening: the trace, the choice of bug hunt and the toggles are still there', async ({ page }) => {
@@ -197,140 +199,221 @@ test.describe('Keyboard shortcuts belong to the workspace', () => {
 
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
 
-test.describe('Dashboard layout', () => {
-  test('desktop: header across the top, sidebar on the left, and a canvas that scrolls on its own', async ({ page }) => {
+/** How far the workspace itself can scroll, down and sideways (0 and 0 when everything fits on one screen). */
+const overflowOf = (page: Page) => page.locator('.workspace').evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }));
+
+const VIEWS = ['Sonar', 'Flame view', 'Compare', 'Transcript', 'Open a file', 'Guide'] as const;
+
+test.describe('Workspace layout', () => {
+  test('desktop: header, sound track, the work beside the call tree and views, and a status bar, all on one screen', async ({ page }) => {
     await noCdn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
-    const head = await box(page, '.ws-head');
-    const side = await box(page, '.ws-side');
-    const main = await box(page, '.ws-main');
-    expect(head.x).toBe(0);
-    expect(head.width).toBe(1440);
-    expect(side.x).toBe(0);
-    expect(side.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
-    expect(side.width).toBeGreaterThan(200);
-    expect(side.width).toBeLessThan(300);
-    expect(main.x).toBeGreaterThanOrEqual(side.x + side.width - 1);
-
-    // the four actions and Close sit in the header, on one row
-    const run = await box(page, '#run-button');
-    const close = (await page.getByRole('button', { name: 'Close workspace' }).boundingBox())!;
-    expect(run.y).toBeGreaterThanOrEqual(head.y);
-    expect(run.y + run.height).toBeLessThanOrEqual(head.y + head.height);
-    expect(Math.abs(run.y - close.y)).toBeLessThan(6);
-
-    // scrolling moves the canvas only: the header, sidebar and the page behind stay put
-    await page.locator('.ws-main').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await expect.poll(() => page.locator('.ws-main').evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    expect((await box(page, '.ws-head')).y).toBe(head.y);
-    expect((await box(page, '#run-button')).y).toBe(run.y);
-    expect((await box(page, '.ws-side')).y).toBe(side.y);
-  });
-
-  test('desktop: five metric tiles share a row, the program sits beside the file drop, and the code sits beside the sonar', async ({ page }) => {
-    await noCdn(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await openApp(page);
-    const tiles = page.locator('.kpi');
-    await expect(tiles).toHaveCount(5);
-    const ys = await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    expect(new Set(ys).size).toBe(1);
-
-    const program = await box(page, '#program-heading >> xpath=ancestor::section');
-    const drop = await box(page, '[data-testid="profile-dropzone-panel"]');
-    expect(program.x).toBeLessThan(drop.x);
-    expect(Math.abs(program.y - drop.y)).toBeLessThan(4);
-
-    const code = await box(page, '#editor-heading >> xpath=ancestor::section');
-    const sonar = await box(page, '#sonar-heading >> xpath=ancestor::section');
-    expect(code.x).toBeLessThan(sonar.x);
-    expect(Math.abs(code.y - sonar.y)).toBeLessThan(4);
-    expect(code.width).toBeGreaterThan(sonar.width);
-  });
-
-  test('metric tiles stay empty until a run, then repeat the numbers the summary reports', async ({ page }) => {
-    await noCdn(page);
-    await openApp(page);
-    const tile = (name: string) => page.locator('.kpi', { hasText: name });
-    await expect(tile('Steps traced')).toContainText('-');
-    await expect(tile('Status')).toContainText('No run yet');
-
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
+
+    const head = await box(page, '.ws-head');
+    const track = await box(page, '.ws-track');
+    const finding = await box(page, '.ws-finding');
+    const code = await box(page, '.ws-code');
+    const tree = await box(page, '.ws-tree');
+    const views = await box(page, '.ws-views');
+    const status = await box(page, '.ws-status');
+    expect(head).toMatchObject({ x: 0, y: 0, width: 1440 });
+    expect(track.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
+    expect(track.width).toBeGreaterThan(1400);
+    // left: the finding over the code; right: the call tree over the views
+    expect(finding.y).toBeGreaterThanOrEqual(track.y + track.height - 1);
+    expect(code.y).toBeGreaterThanOrEqual(finding.y + finding.height - 1);
+    expect(Math.abs(tree.y - finding.y)).toBeLessThan(2);
+    expect(tree.x).toBeGreaterThanOrEqual(finding.x + finding.width - 1);
+    expect(views.y).toBeGreaterThanOrEqual(tree.y + tree.height - 1);
+    expect(Math.abs(views.x - tree.x)).toBeLessThan(2);
+    // the status bar is the bottom edge, and only the panes scroll
+    expect(Math.round(status.y + status.height)).toBe(900);
+    expect(await overflowOf(page)).toEqual({ x: 0, y: 0 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // the actions and Close sit in the header, on one row
+    const run = await box(page, '#run-button');
+    const close = page.getByRole('button', { name: 'Close workspace' });
+    const closeBox = (await close.boundingBox())!;
+    expect(run.y).toBeGreaterThanOrEqual(head.y);
+    expect(run.y + run.height).toBeLessThanOrEqual(head.y + head.height);
+    expect(Math.abs(run.y - closeBox.y)).toBeLessThan(6);
+
+    // scrollbars have a thumb but no grey track, and the story page's own scrollbar is not shown beside the workspace
+    const bar = await page.locator('.ws-tabpanel:not([hidden])').evaluate((el) => ({
+      track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
+      thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor,
+    }));
+    expect(bar.track).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(bar.thumb).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+  });
+
+  for (const [width, height] of [
+    [1280, 680],
+    [1366, 657],
+    [1536, 770],
+    [1920, 950],
+  ] as const) {
+    test(`laptop ${width} x ${height}: everything fits on one screen, each pane keeps room to work, and each switch is one line`, async ({ page }) => {
+      await noCdn(page);
+      await page.setViewportSize({ width, height });
+      await openApp(page);
+      await choosePreset(page, PRESET.hunt1A);
+      await runTrace(page);
+      expect(await overflowOf(page)).toEqual({ x: 0, y: 0 });
+      for (const sel of ['#run-button', '#bugfix-button', '[data-testid="pyodide-pill"]', '#eyes-free-toggle', '#speech-toggle', '#mute-toggle']) {
+        await expect(page.locator(sel), sel).toBeInViewport({ ratio: 1 });
+      }
+      for (const id of ['#eyes-free-toggle', '#speech-toggle', '#mute-toggle']) {
+        const lines = await page.locator(`${id} .mode-name`).evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+        expect(lines, `${id} label wraps`).toBe(1);
+      }
+      for (const sel of ['.ws-code .editor-inner', '.ws-tree .treegrid', '.ws-tabpanel:not([hidden])']) {
+        expect((await box(page, sel)).height, `${sel} height`).toBeGreaterThan(120);
+      }
+      // The key is a visual cap; assistive technology gets it from aria-keyshortcuts, and the name stays the plain words.
+      await expect(page.locator('#eyes-free-toggle')).toHaveAttribute('aria-keyshortcuts', 'B');
+      await expect(page.getByRole('button', { name: 'Eyes-Free Challenge Mode', exact: true })).toHaveCount(1);
+    });
+  }
+
+  test('the Finding pane names the program before a run, then gives the summary, the way to the culprit and four facts', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    await expect(page.locator('.finding-program')).toHaveText('The slow shopping cart');
+    await expect(page.getByTestId('hunt-brief')).toContainText('Listen for the sawtooth stutter');
+    await expect(page.getByTestId('kpi-steps')).toHaveCount(0);
+
+    await runTrace(page);
     const s = await summary(page);
-    await expect(tile('Steps traced').locator('strong')).toHaveText(s.events.toLocaleString('en-US'));
-    await expect(tile('Hotspots').locator('strong')).toHaveText(String(s.hotspots));
-    await expect(tile('Status')).toContainText('Hotspot');
+    await expect(page.locator('.finding-program')).toHaveCount(0);
+    await expect(page.getByTestId('culprit-button')).toBeVisible();
+    await expect(page.getByTestId('kpi-steps').locator('strong')).toHaveText(s.events.toLocaleString('en-US'));
+    await expect(page.locator('.fact', { hasText: 'Hotspots' }).locator('strong')).toHaveText(String(s.hotspots));
+    await expect(page.getByTestId('kpi-status')).toContainText('Hotspot');
+    // the restart counter only shows once the watchdog has had to restart a Worker
+    await expect(page.getByTestId('restart-count')).toHaveClass('visually-hidden');
 
     await choosePreset(page, PRESET.stressLoop);
     await runTrace(page);
-    await expect(tile('Status')).toContainText('Halted');
-    await expect(tile('Steps traced').locator('strong')).toHaveText('5,000');
+    await expect(page.getByTestId('kpi-status')).toContainText('Halted');
+    await expect(page.getByTestId('kpi-steps').locator('strong')).toHaveText('5,000');
   });
 
-  test('the sidebar scrolls the canvas to an area, moves focus there, and follows the scroll position back', async ({ page }) => {
+  test('an old result says so, at the top of the Finding pane, after picking another program or editing the code', async ({ page }) => {
     await noCdn(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
     await openApp(page);
-    await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
-    const nav = page.getByRole('navigation', { name: 'Workspace sections' });
-    const item = (name: string) => nav.getByRole('button', { name });
-    await expect(nav.getByRole('button')).toHaveCount(8);
-    await expect(item('Overview')).toHaveAttribute('aria-current', 'true');
+    const stale = page.getByTestId('stale-note');
+    await expect(stale).toHaveCount(0);
 
-    await item('Call tree').click();
-    await expect(item('Call tree')).toHaveAttribute('aria-current', 'true');
-    await expect(item('Overview')).not.toHaveAttribute('aria-current', 'true');
-    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('ws-tree');
-    await expect.poll(() => page.locator('.ws-main').evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    // the area lands at the top of the canvas, not under the header (the scroll is smooth, so wait for it to settle)
-    await expect.poll(async () => (await box(page, '#ws-tree')).y - (await box(page, '.ws-main')).y, { timeout: 5000 }).toBeLessThan(40);
+    await choosePreset(page, PRESET.deepCalls);
+    await expect(stale).toHaveText('This is the last run of the slow shopping cart. Press Run trace to trace a chain of eight nested calls.');
+    // it comes before the result it qualifies
+    expect((await box(page, '[data-testid="stale-note"]')).y).toBeLessThan((await box(page, '[data-testid="summary"]')).y);
 
-    // scrolling by hand moves the highlight; exactly one item is current
-    await page.locator('.ws-main').hover();
-    await page.mouse.wheel(0, -20_000);
-    await expect(item('Overview')).toHaveAttribute('aria-current', 'true');
-    await expect(nav.locator('[aria-current="true"]')).toHaveCount(1);
+    await choosePreset(page, PRESET.hunt1A);
+    await expect(stale).toHaveCount(0);
+    await page.locator('#code-input').press('End');
+    await page.locator('#code-input').pressSequentially(' ');
+    await expect(stale).toHaveText('You changed the code since this run. Press Run trace to trace it again.');
+    await runTrace(page);
+    await expect(stale).toHaveCount(0);
+  });
 
-    // and it works from the keyboard
-    await item('Compare').focus();
+  test('the views are tabs: one shows at a time, the arrow keys, Home and End move between them, and the palette opens one', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    const list = page.getByRole('tablist', { name: 'Views' });
+    await expect(list.getByRole('tab')).toHaveText([...VIEWS]);
+    await expect(viewTab(page, 'Sonar')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel')).toHaveCount(1); // the hidden panels are out of the accessibility tree
+    await expect(page.getByRole('tabpanel', { name: 'Sonar' })).toBeVisible();
+    await expect(page.getByTestId('sonar-canvas')).toBeVisible();
+    // only the shown tab is in the Tab order
+    await expect(list.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+
+    await viewTab(page, 'Sonar').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(viewTab(page, 'Flame view')).toBeFocused();
+    await expect(viewTab(page, 'Flame view')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: 'Flame view' })).toBeVisible();
+    await expect(page.getByTestId('sonar-canvas')).toBeHidden();
+    await page.keyboard.press('End');
+    await expect(viewTab(page, 'Guide')).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'What am I looking at?' })).toBeVisible();
+    await page.keyboard.press('ArrowRight'); // wraps to the first
+    await expect(viewTab(page, 'Sonar')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft'); // and back to the last
+    await expect(viewTab(page, 'Guide')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(viewTab(page, 'Sonar')).toBeFocused();
+    await page.keyboard.press('Tab'); // Tab moves on into the shown panel
+    await expect(page.getByRole('tabpanel', { name: 'Sonar' })).toBeFocused();
+
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('dialog', { name: 'Search and actions' })).toBeVisible();
+    await page.keyboard.type('transcript');
     await page.keyboard.press('Enter');
-    await expect(item('Compare')).toHaveAttribute('aria-current', 'true');
-    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('ws-compare');
+    await expect(viewTab(page, 'Transcript')).toHaveAttribute('aria-selected', 'true');
+    await expect(viewTab(page, 'Transcript')).toBeFocused();
+    await expect(page.getByRole('tabpanel', { name: 'Transcript' })).toContainText('Everything EchoTrace says appears here');
   });
 
-  test('the last area stays highlighted after its sidebar click even though it cannot reach the top of a tall canvas', async ({ page }) => {
+  test('a file dropped on the workspace is imported while "Open a file" is not shown, and a bad one is reported in the Finding pane', async ({ page }) => {
     await noCdn(page);
-    await page.setViewportSize({ width: 1440, height: 1700 });
     await openApp(page);
-    const nav = page.getByRole('navigation', { name: 'Workspace sections' });
-    await nav.getByRole('button', { name: 'Guide' }).click();
-    await expect(nav.getByRole('button', { name: 'Guide' })).toHaveAttribute('aria-current', 'true');
-    await page.waitForTimeout(900); // the smooth scroll has finished; the highlight must not slide to a neighbour
-    await expect(nav.getByRole('button', { name: 'Guide' })).toHaveAttribute('aria-current', 'true');
-    await expect(nav.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('profile-dropzone')).toBeHidden();
+    const drop = (name: string, text: string) =>
+      page.locator('.ws-code').evaluate(
+        (el, file) => {
+          const data = new DataTransfer();
+          data.items.add(new File([file.text], file.name, { type: 'application/json' }));
+          el.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+          el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+        },
+        { name, text },
+      );
+
+    await drop('dropped.cpuprofile', cpuProfileText(60, 4000));
+    await expect(page.getByTestId('import-status')).toContainText('Imported dropped.cpuprofile');
+    await expect(page.locator('#preset-select')).toHaveValue('import');
+    expect((await summary(page)).hotspots).toBeGreaterThan(0);
+
+    await drop('broken.json', '{"nodes": [1, 2,');
+    const alert = page.getByRole('alert').filter({ hasText: 'Import failed' });
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    // the error comes first in the pane, above the result that stays in place
+    expect((await box(page, '[data-testid="import-error"]')).y).toBeLessThan((await box(page, '[data-testid="summary"]')).y);
+    await expect(viewTab(page, 'Sonar')).toHaveAttribute('aria-selected', 'true'); // the view did not change
   });
-  test('tablet: the sidebar becomes one row of chips under the header, and the actions stay in the header', async ({ page }) => {
+
+  test('tablet: one scrolling column, the header stays on top with the actions in it, and nothing scrolls sideways', async ({ page }) => {
     await noCdn(page);
-    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.setViewportSize({ width: 1000, height: 800 });
     await openApp(page);
+    await runTrace(page);
     const head = await box(page, '.ws-head');
-    const side = await box(page, '.ws-side');
-    const main = await box(page, '.ws-main');
-    expect(side.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
-    expect(main.y).toBeGreaterThanOrEqual(side.y + side.height - 1);
-    const ys = await page.locator('.ws-nav-item').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    expect(new Set(ys).size).toBe(1);
     const run = await box(page, '#run-button');
     expect(run.y + run.height).toBeLessThanOrEqual(head.y + head.height);
-    expect(await page.locator('.ws-main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const code = await box(page, '.ws-code');
+    const tree = await box(page, '.ws-tree');
+    expect(tree.y).toBeGreaterThanOrEqual(code.y + code.height - 1); // stacked, not side by side
+    const overflow = await overflowOf(page);
+    expect(overflow.y).toBeGreaterThan(200);
+    expect(overflow.x).toBeLessThanOrEqual(0);
+
+    await page.locator('.workspace').evaluate((el) => el.scrollTo({ top: 700, behavior: 'instant' }));
+    await expect.poll(() => page.locator('.workspace').evaluate((el) => el.scrollTop)).toBeGreaterThan(600);
+    expect((await box(page, '.ws-head')).y).toBe(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
-  test('phone: the actions dock at the bottom of the screen, the last card clears the dock, and nothing scrolls sideways', async ({ page }) => {
+  test('phone: the actions dock at the bottom, the parts stack in reading order, the last of them clears the dock, and nothing scrolls sideways', async ({ page }) => {
     await noCdn(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await openApp(page);
@@ -346,53 +429,136 @@ test.describe('Dashboard layout', () => {
     expect(close.x + close.width).toBeLessThanOrEqual(390);
     expect(close.width).toBeGreaterThanOrEqual(44);
 
-    await page.locator('.ws-main').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+    const order = ['.ws-track', '.ws-finding', '.ws-code', '.ws-tree', '.ws-views', '.ws-status'];
+    const tops: number[] = [];
+    for (const sel of order) tops.push((await box(page, sel)).y);
+    expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+
+    await page.locator('.workspace').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
     expect((await box(page, '#run-button')).y).toBe(run.y); // the dock does not move
     const dockTop = (await box(page, '.ws-cmds')).y;
-    const lastCard = await box(page, '#ws-guide .ws-card:last-of-type');
-    expect(lastCard.y + lastCard.height).toBeLessThanOrEqual(dockTop + 1);
-
-    expect(await page.locator('.ws-main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    for (const sel of ['[data-testid="pyodide-pill"]', '#mute-toggle']) {
+      const b = await box(page, sel);
+      expect(b.y + b.height, `${sel} clears the dock`).toBeLessThanOrEqual(dockTop + 1);
+    }
+    expect((await overflowOf(page)).x).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('laptop 1366 x 657: the sidebar fits without scrolling, each switch is one line, and scrollbars have no grey track', async ({ page }) => {
+  test('320 px, the WCAG reflow width: nothing scrolls sideways, the docked actions keep their names, and no label spills out of its button', async ({ page }) => {
     await noCdn(page);
-    await page.setViewportSize({ width: 1366, height: 657 });
+    await page.setViewportSize({ width: 320, height: 740 });
     await openApp(page);
-    const side = page.locator('.ws-side');
-    expect(await side.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-    await expect(page.getByTestId('pyodide-pill')).toBeInViewport({ ratio: 1 });
-    for (const id of ['#eyes-free-toggle', '#speech-toggle', '#mute-toggle']) {
-      const lines = await page.locator(`${id} .mode-name`).evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-      expect(lines, `${id} label wraps`).toBe(1);
+    await runTrace(page);
+    await expect(page.getByTestId('pyodide-pill')).toHaveAttribute('data-state', 'offline', { timeout: 20_000 }); // the longest pill text
+    expect((await overflowOf(page)).x).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    for (const name of ['Run trace', 'Play sound', 'Stop', 'Export bugfix.md']) {
+      const button = page.locator('.ws-cmds').getByRole('button', { name, exact: true });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), `${name} spills`).toBeLessThanOrEqual(0);
+      expect((await button.boundingBox())!.width, `${name} target width`).toBeGreaterThanOrEqual(44);
     }
-    // The key is a visual cap; assistive technology gets it from aria-keyshortcuts, and the name stays the plain words.
-    await expect(page.locator('#eyes-free-toggle')).toHaveAttribute('aria-keyshortcuts', 'B');
-    await expect(page.getByRole('button', { name: 'Eyes-Free Challenge Mode', exact: true })).toHaveCount(1);
-
-    const bar = await page.locator('.ws-main').evaluate((el) => ({
-      track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
-      thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor,
-    }));
-    expect(bar.track).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(bar.thumb).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    // The story page's own scrollbar is not shown beside the workspace's.
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
   });
 
-  test('0 critical or serious axe violations in the opened workspace, traced, at desktop, tablet and phone width', async ({ page }) => {
+  test('0 critical or serious axe violations in every view, and traced at laptop, tablet and phone width', async ({ page }) => {
     await noCdn(page);
     await openApp(page);
     const found: string[] = [];
-    found.push(...(await seriousAxeViolations(page, 'workspace-desktop-empty')));
+    found.push(...(await seriousAxeViolations(page, 'workspace-empty')));
     await choosePreset(page, PRESET.hunt1A);
     await runTrace(page);
-    found.push(...(await seriousAxeViolations(page, 'workspace-desktop-traced')));
-    await page.setViewportSize({ width: 1000, height: 900 });
-    found.push(...(await seriousAxeViolations(page, 'workspace-tablet-traced')));
-    await page.setViewportSize({ width: 390, height: 844 });
-    found.push(...(await seriousAxeViolations(page, 'workspace-phone-traced')));
+    for (const name of VIEWS) {
+      await showView(page, name);
+      found.push(...(await seriousAxeViolations(page, `view-${name}`)));
+    }
+    await showView(page, 'Sonar');
+    for (const [width, height] of [
+      [1366, 657],
+      [1000, 800],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      found.push(...(await seriousAxeViolations(page, `traced-${width}x${height}`)));
+    }
     expect(found).toEqual([]);
+  });
+});
+
+test.describe('Sound track', () => {
+  test('is empty before a run, then draws one note per sound, and a playhead follows the audio while it plays', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    const roll = page.getByRole('img', { name: /^Sound track/ });
+    await expect(roll).toHaveAccessibleName('Sound track: empty until you run a trace.');
+    await expect(page.locator('.track-empty')).toBeVisible();
+
+    await runTrace(page);
+    await expect(page.locator('.track-svg > .note').first()).toBeVisible();
+    await page.locator('#play-button').click();
+    const head = page.locator('.track-playhead');
+    await expect(head).toBeVisible();
+    const x = () => head.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
+    // It waits at the start while the audio device wakes up (a first play can take a second), then moves with the clock.
+    await expect.poll(x, { timeout: 10_000 }).toBeGreaterThan(0);
+    const early = await x();
+    await expect.poll(x, { timeout: 5000 }).toBeGreaterThan(early);
+    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    await expect(head).toHaveCount(0);
+
+    // one note per cue the engine played, and the hotspot bursts are the amber ones
+    const cues = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.map((c) => ({ hot: c.timbre === 'sawtooth' && !c.isHaltChime })));
+    const hot = cues.filter((c) => c.hot).length;
+    expect(hot).toBeGreaterThan(1);
+    await expect(page.locator('.track-svg > .note')).toHaveCount(cues.length);
+    await expect(page.locator('.track-svg > .note-hot')).toHaveCount(hot);
+    await expect(roll).toHaveAccessibleName(new RegExp(`^Sound track: ${cues.length} sounds over \\d+\\.\\d seconds, ${hot} hotspot bursts\\.$`));
+  });
+
+  test('with reduced motion the playhead steps from sound to sound instead of gliding', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await noCdn(page);
+    await openApp(page);
+    await runTrace(page);
+    await page.locator('#play-button').click();
+    const head = page.locator('.track-playhead');
+    await expect(head).toBeVisible();
+    // the position is set from the cue that is sounding (an inline style), not rewritten on every frame
+    await expect.poll(() => head.evaluate((el) => el.style.transform), { timeout: 10_000 }).toMatch(/^translateX\([1-9][\d.]*px\)$/);
+    await page.locator('#stop-button').click();
+    await context.close();
+  });
+
+  test('selecting a note selects its call in the tree, says what it is, and lights the note', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    await runTrace(page);
+    const note = page.locator('.track-svg > .note', { hasText: 'Hotspot: priceCart' });
+    await expect(note).toHaveCount(1);
+    await note.click({ position: { x: 2, y: 6 } }); // the left edge of the burst: later notes never cover it
+    expect((await activeRow(page)).frame).toBe('priceCart');
+    await expect(page.getByTestId('live-announcer')).toHaveText('priceCart, line 11, 7 steps, 6 loop ticks, hotspot. Code: function priceCart(ids) {');
+    await expect(page.getByTestId('active-frame')).toContainText('priceCart');
+    await expect(page.locator('.note-active')).toHaveCount(1);
+  });
+
+  test('after a comparison the track keeps both runs, and a note from Run A brings Run A back on screen', async ({ page }) => {
+    await noCdn(page);
+    await openApp(page);
+    await showView(page, 'Compare');
+    await page.locator('#compare-button').click();
+    await expect(page.locator('.track-runs')).toContainText('Run B', { timeout: 20_000 });
+    await expect(page.locator('#play-button')).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1B); // playback ended on Run B
+    const total = await page.evaluate(() => window.__echotrace!.lastSchedule!.cues.length);
+    await expect(page.locator('.track-svg > .note')).toHaveCount(total);
+    await expect(page.locator('.track-split')).toHaveCount(1);
+
+    await page.locator('.track-svg > .note', { hasText: 'Run A. Hotspot: priceCart' }).click({ position: { x: 2, y: 6 } });
+    await expect(page.locator('#preset-select')).toHaveValue(PRESET.hunt1A);
+    await expect(page.locator('#code-input')).not.toHaveValue(/new Map/);
+    expect((await activeRow(page)).frame).toBe('priceCart');
+    await expect(page.getByTestId('stale-note')).toHaveCount(0);
   });
 });

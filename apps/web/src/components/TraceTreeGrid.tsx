@@ -123,7 +123,12 @@ export function TraceTreeGrid({ roots, expandedIds, activeId, onActiveChange, on
             else onActiveChange(row.id, 'pointer');
           }}
         >
-          <div role="gridcell" className="tg-cell tg-frame" style={{ paddingLeft: `${(row.ariaLevel - 1) * 16 + 8}px` }}>
+          {/* The indent is capped (--tg-indent-max, a share of the column), so a frame twelve calls deep keeps room for its name. */}
+          <div
+            role="gridcell"
+            className="tg-cell tg-frame"
+            style={{ paddingLeft: `calc(min(${row.ariaLevel - 1} * var(--tg-indent, 16px), var(--tg-indent-max, 100%)) + 8px)` }}
+          >
             <span aria-hidden="true" className="tg-twisty">
               {row.hasChildren ? (row.ariaExpanded ? '▾' : '▸') : '·'}
             </span>

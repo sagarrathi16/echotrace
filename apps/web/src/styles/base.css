@@ -287,8 +287,8 @@ select:disabled {
 
 /* ---------- forced colors (Windows High Contrast and similar themes) ----------
    The browser replaces backgrounds with the theme's colours, so every state that was drawn with a background is
-   redrawn here with system colours: the filled "on" disc of a toggle, the active call-tree row, the highlighted
-   source lines and the selected story card. Borders and text already follow the theme. */
+   redrawn here with system colours: the filled "on" disc of a toggle, the active call-tree row, and the highlighted
+   source lines. Borders and text already follow the theme. */
 @media (forced-colors: active) {
   .btn-mode[aria-pressed='true']::before {
     forced-color-adjust: none;
@@ -296,8 +296,7 @@ select:disabled {
     border-color: Highlight;
   }
 
-  .btn-mode[aria-pressed='true'],
-  .hunt-card[aria-pressed='true'] {
+  .btn-mode[aria-pressed='true'] {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

@@ -22,6 +22,7 @@ import {
   runTrace,
   seriousAxeViolations,
   settleAnimations,
+  showView,
   spectrumPixels,
   summary,
   trackExternalRequests,
@@ -641,6 +642,7 @@ test.describe('AC-019 Eyes-Free Challenge Mode', () => {
 test.describe('AC-017 Run A vs Run B', () => {
   test('AC-017: Compare plays Run A then Run B and shows fewer steps and 0 hotspots in Run B', async ({ page }) => {
     await openApp(page);
+    await showView(page, 'Compare');
     await page.locator('#compare-button').click();
     const diff = page.getByTestId('diff-summary');
     await expect(diff).toBeVisible({ timeout: 20_000 });
@@ -669,6 +671,7 @@ test.describe('AC-017 Run A vs Run B', () => {
 test.describe('AC-017 previous run vs current edit (FR-013)', () => {
   test('AC-017: the run before an edit is saved automatically, and Compare previous run plays it, a 300 ms gap, then the edit', async ({ page }) => {
     await openApp(page);
+    await showView(page, 'Compare');
     const compare = page.locator('#compare-previous-button');
     await expect(compare).toBeDisabled(); // nothing to compare yet
 
