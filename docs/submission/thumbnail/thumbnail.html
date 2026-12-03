@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <title>EchoTrace YouTube thumbnail (1280x720)</title>
+  <!--
+  1280x720 YouTube thumbnail. Uses the site's "sonar night" tokens (apps/web/src/styles/tokens.css).
+  Open in a browser at 100% zoom, or export to PNG with Playwright (viewport 1280x720).
+-->
+  <style>
+    @font-face {
+      font-family: 'Anybody Variable';
+      src: url('fonts/anybody-latin-wght-normal.woff2') format('woff2');
+      font-weight: 100 900;
+    }
+
+    @font-face {
+      font-family: 'JetBrains Mono Variable';
+      src: url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+      font-weight: 100 800;
+    }
+
+    :root {
+      --night: #0b0a1f;
+      --night-2: #14122e;
+      --night-line: #3a3670;
+      --fog: #eceff8;
+      --ping: #9aa8ff;
+      --flare: #ff8a3d;
+      --spectrum: #b8ffe0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 1280px;
+      height: 720px;
+      background: #000;
+    }
+
+    .thumb {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      color: var(--fog);
+      background:
+        radial-gradient(ellipse 760px 620px at 930px 300px, #25215a 0%, rgba(37, 33, 90, 0) 70%),
+        linear-gradient(180deg, var(--night-2) 0%, var(--night) 100%);
+      font-family: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
+    }
+
+    /* ---- radar (right) ---- */
+    .radar {
+      position: absolute;
+      left: 570px;
+      top: -60px;
+      width: 720px;
+      height: 720px;
+      border-radius: 50%;
+    }
+
+    .radar svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 232deg at 50% 50%,
+          rgba(154, 168, 255, 0) 0deg,
+          rgba(154, 168, 255, 0.10) 40deg,
+          rgba(154, 168, 255, 0.42) 78deg,
+          rgba(154, 168, 255, 0) 79deg);
+      -webkit-mask: radial-gradient(circle, #000 0 69%, transparent 70%);
+      mask: radial-gradient(circle, #000 0 69%, transparent 70%);
+    }
+
+    /* ---- brand + tag ---- */
+    .brand {
+      position: absolute;
+      left: 64px;
+      top: 44px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-family: 'Anybody Variable', 'Arial Narrow', Impact, sans-serif;
+      font-weight: 700;
+      font-size: 28px;
+      letter-spacing: 0.2em;
+    }
+
+    .tag {
+      position: absolute;
+      left: 372px;
+      top: 41px;
+      padding: 8px 20px;
+      border: 2px solid var(--night-line);
+      border-radius: 999px;
+      background: rgba(11, 10, 31, 0.7);
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.16em;
+      color: var(--ping);
+    }
+
+    /* ---- headline ---- */
+    h1 {
+      position: absolute;
+      left: 58px;
+      top: 118px;
+      font-family: 'Anybody Variable', 'Arial Narrow', Impact, sans-serif;
+      font-weight: 900;
+      text-transform: uppercase;
+      line-height: 0.82;
+      letter-spacing: -0.01em;
+    }
+
+    h1 .l1 {
+      display: block;
+      font-size: 150px;
+      color: var(--fog);
+      text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    h1 .l2 {
+      display: block;
+      margin-top: 14px;
+      font-size: 300px;
+      line-height: 0.8;
+      color: var(--flare);
+      text-shadow: 0 0 70px rgba(255, 138, 61, 0.5), 0 8px 0 #a63b05;
+    }
+
+    .sub {
+      position: absolute;
+      left: 66px;
+      top: 502px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-weight: 800;
+      font-size: 34px;
+      letter-spacing: 0.14em;
+      color: var(--ping);
+      text-transform: uppercase;
+    }
+
+    .sub i {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--ping);
+      box-shadow: 0 0 0 6px rgba(154, 168, 255, 0.25);
+    }
+
+    /* ---- sound track (bottom) ---- */
+    .track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 140px;
+      background: rgba(11, 10, 31, 0.92);
+      border-top: 2px solid var(--night-line);
+    }
+
+    .track svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .lab {
+      position: absolute;
+      top: 14px;
+      font-weight: 800;
+      font-size: 21px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .lab.a {
+      left: 64px;
+      color: var(--ping);
+    }
+
+    .lab.b {
+      left: 446px;
+      color: var(--flare);
+    }
+
+    .lab.c {
+      left: 890px;
+      color: var(--spectrum);
+    }
+  </style>
+</head>
+
+<body>
+  <main class="thumb" role="img" aria-label="EchoTrace thumbnail: Hear the bug. Acoustic code sonar.">
+
+    <div class="radar" aria-hidden="true">
+      <div class="sweep"></div>
+      <svg viewBox="0 0 720 720">
+        <defs>
+          <radialGradient id="hot" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="#fff2e6" />
+            <stop offset="0.35" stop-color="#ff8a3d" />
+            <stop offset="1" stop-color="#ff8a3d" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <g fill="none" stroke="#3a3670" stroke-width="2">
+          <circle cx="360" cy="360" r="352" stroke="#5b61a8" stroke-width="3" />
+          <circle cx="360" cy="360" r="264" />
+          <circle cx="360" cy="360" r="176" />
+          <circle cx="360" cy="360" r="88" />
+          <path d="M360 8V712M8 360H712" stroke-dasharray="3 12" />
+        </g>
+        <!-- healthy blips -->
+        <g fill="#9aa8ff">
+          <circle cx="262" cy="196" r="9" opacity="0.9" />
+          <circle cx="430" cy="420" r="7" opacity="0.8" />
+          <circle cx="300" cy="466" r="8" opacity="0.7" />
+          <circle cx="520" cy="500" r="6" opacity="0.6" />
+        </g>
+        <!-- hotspot: shockwave rings + core -->
+        <g transform="translate(556 196)">
+          <circle r="92" fill="none" stroke="#ff8a3d" stroke-width="3" stroke-dasharray="10 9" opacity="0.5" />
+          <circle r="62" fill="none" stroke="#ff8a3d" stroke-width="4" opacity="0.75" />
+          <circle r="36" fill="none" stroke="#ffb27a" stroke-width="5" />
+          <circle r="64" fill="url(#hot)" opacity="0.7" />
+          <circle r="15" fill="#fff2e6" />
+        </g>
+        <!-- line label -->
+        <g transform="translate(446 304)">
+          <rect width="232" height="48" rx="4" fill="#0b0a1f" stroke="#ff8a3d" stroke-width="3" />
+          <text x="116" y="32" text-anchor="middle" font-family="JetBrains Mono Variable, monospace" font-weight="800"
+            font-size="24" fill="#ff8a3d" letter-spacing="2">N+1 · LINE 11</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" fill="none" stroke="#9aa8ff" stroke-width="3" />
+        <circle cx="20" cy="20" r="9" fill="none" stroke="#9aa8ff" stroke-width="3" opacity="0.6" />
+        <circle cx="20" cy="20" r="4" fill="#ff8a3d" />
+      </svg>
+      ECHOTRACE
+    </div>
+    <div class="tag">KIROWEEN 2026</div>
+
+    <h1><span class="l1">Hear the</span><span class="l2">Bug.</span></h1>
+    <div class="sub"><i></i>Acoustic Code Sonar</div>
+
+    <div class="track" aria-hidden="true">
+      <span class="lab a">calm</span>
+      <span class="lab b">N+1 buzz</span>
+      <span class="lab c">fixed</span>
+      <svg id="wave" viewBox="0 0 1280 140" preserveAspectRatio="none"></svg>
+    </div>
+  </main>
+
+  <script>
+    // Draws the three phases of the Hunt 1 story: soft sine, rising sawtooth burst, soft sine again.
+    (function () {
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.getElementById('wave');
+      var mid = 90;
+
+      function path(d, stroke, width, opacity) {
+        var p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', d);
+        p.setAttribute('fill', 'none');
+        p.setAttribute('stroke', stroke);
+        p.setAttribute('stroke-width', width);
+        p.setAttribute('stroke-linejoin', 'round');
+        p.setAttribute('stroke-linecap', 'round');
+        if (opacity) p.setAttribute('opacity', opacity);
+        svg.appendChild(p);
+      }
+
+      function sine(x0, x1, amp, period) {
+        var d = '';
+        for (var x = x0; x <= x1; x += 2) {
+          var y = mid + Math.sin(((x - x0) / period) * Math.PI * 2) * amp;
+          d += (x === x0 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
+        }
+        return d;
+      }
+
+      function saw(x0, x1, ampFrom, ampTo, periodFrom, periodTo) {
+        var d = 'M' + x0 + ' ' + mid + ' ';
+        var x = x0;
+        while (x < x1) {
+          var t = (x - x0) / (x1 - x0);
+          var amp = ampFrom + (ampTo - ampFrom) * t;
+          var per = periodFrom + (periodTo - periodFrom) * t;
+          d += 'L' + x.toFixed(1) + ' ' + (mid + amp).toFixed(1) + ' ';
+          d += 'L' + (x + per).toFixed(1) + ' ' + (mid - amp).toFixed(1) + ' ';
+          x += per;
+        }
+        d += 'L' + x1 + ' ' + mid;
+        return d;
+      }
+
+      // soft healthy sine (blue), amplitude kept small like the real <=0.12 gain baseline
+      path(sine(0, 436, 12, 58), '#9aa8ff', 5, 0.95);
+      // amber sawtooth burst, growing and speeding up
+      path(saw(436, 884, 12, 34, 40, 15), '#ff8a3d', 5, 1);
+      path(saw(436, 884, 12, 34, 40, 15), '#ff8a3d', 12, 0.16);
+      // fixed: calm again, in the spectrum green
+      path(sine(884, 1280, 12, 58), '#b8ffe0', 5, 0.95);
+      // divider ticks between phases
+      [436, 884].forEach(function (x) {
+        path('M' + x + ' 50V130', '#3a3670', 2, 1);
+      });
+    })();
+  </script>
+</body>
+
+</html>

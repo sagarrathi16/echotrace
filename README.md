@@ -3,8 +3,9 @@
 > **Hear slow or broken code in 4 seconds—before reading a single line.**  
 > **Kiroween 2026 Entry** — **Frankenstein** *(Primary)* + **Best Kiro Crew App** + **Best Demo Bonus**  
 > **Repository:** <https://github.com/sagarrathi16/echotrace> | **License:** [MIT](LICENSE)  
-> **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)
-> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed; Wave 4f blind-first review; Wave 4g one-screen workspace with a sound track and view tabs: 214 unit tests and 137 Playwright tests passing). The demo video and Devpost submission are the remaining steps. The visual language is documented in [`DESIGN.md`](DESIGN.md).
+> **Live app:** <https://echotrace-7yf.pages.dev> (static Cloudflare Pages site, `$0/mo`, `0` servers, `0` API keys)  
+> **Demo video (2:55):** <https://youtu.be/k5F3JXjQ-dA>
+> **Current Status:** App, story-driven site, `@echotrace/core`, `trace-sonifier` MCP and the Kiro harness are built and verified (`Wave 0 -> Wave 3` complete, `T4.1` E2E + axe-core audit complete, deployed; Wave 4f blind-first review; Wave 4g one-screen workspace with a sound track and view tabs: 214 unit tests and 137 Playwright tests passing). The demo video is published ([watch it on YouTube](https://youtu.be/k5F3JXjQ-dA)); the Devpost submission is the remaining step. The visual language is documented in [`DESIGN.md`](DESIGN.md).
 
 ---
 
@@ -152,7 +153,7 @@ npm run smoke:live -- https://echotrace-7yf.pages.dev   # checks the deployed si
 ## Live App & Demo Video
 
 - **Live Deployed App (`$0/mo` static site, `0` servers, `0` API keys):** <https://echotrace-7yf.pages.dev> on Cloudflare Pages. Every page and Worker is served with a least-privilege `Content-Security-Policy` ([`apps/web/public/_headers`](apps/web/public/_headers)): the page runs no `eval` and no remote script, the JS tracer Worker (the only place user code runs) can reach nothing, and the Python Worker can reach only the pinned Pyodide CDN.
-- **Demo Video (`<= 3:00`, public on YouTube, mono-verified):** *Pending `Wave 4` recording (`2:35` target per [`docs/go-to-market/pitch-and-demo.md`](docs/go-to-market/pitch-and-demo.md)).*
+- **Demo Video (`2:55`, public on YouTube):** <https://youtu.be/k5F3JXjQ-dA>. It plays the slow cart lookup against its Map fix by ear, the blindfold run, the `bugfix.md` export, the `trace-sonifier` MCP check in Kiro, a real `.cpuprofile`, and the Python halt. The pitch plan is in [`docs/go-to-market/pitch-and-demo.md`](docs/go-to-market/pitch-and-demo.md).
 
 ---
 
